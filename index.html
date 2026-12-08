@@ -683,6 +683,17 @@ const I18N = {
   pf_doador: ["Você doou sangue nos últimos {d} dias e tem o comprovante?", "¿Donó sangre en los últimos {d} días y tiene el comprobante?", "Did you donate blood in the last {d} days and have the receipt?"],
   pf_acompanhante: ["Está com acompanhante?", "¿Está acompañado(a)?", "Is someone accompanying you?"],
   autodeclarado_nota: ["Autodeclarado — a recepção confirma.", "Autodeclarado — la recepción lo confirma.", "Self-declared — confirmed at the front desk."],
+  qm_pa: ["Você está em pé, de frente para o totem, com o braço na braçadeira embutida no painel?", "¿Está de pie, frente al tótem, con el brazo en el brazalete integrado?", "Are you standing in front of the kiosk with your arm in the built-in cuff?"],
+  qm_temperatura: ["Sua testa está próxima do sensor de temperatura do totem?", "¿Tiene la frente cerca del sensor de temperatura del tótem?", "Is your forehead close to the kiosk's temperature sensor?"],
+  qm_spo2: ["Você colocou o dedo indicador no oxímetro embutido no painel e está com a mão parada?", "¿Colocó el dedo índice en el oxímetro integrado y tiene la mano quieta?", "Did you place your index finger in the built-in oximeter and keep your hand still?"],
+  qm_fr: ["Você está parado(a) sobre a plataforma, respirando normalmente?", "¿Está quieto(a) sobre la plataforma, respirando normalmente?", "Are you standing still on the platform, breathing normally?"],
+  qm_fc: ["Seu dedo indicador continua no oxímetro, com a mão parada?", "¿Su dedo índice sigue en el oxímetro, con la mano quieta?", "Is your index finger still in the oximeter, hand still?"],
+  qm_ecg: ["Você está segurando com as duas mãos os eletrodos metálicos do painel?", "¿Está sujetando con las dos manos los electrodos metálicos del panel?", "Are you holding the panel's metal electrodes with both hands?"],
+  qm_altura: ["Você está ereto(a) sobre a plataforma, olhando para a frente?", "¿Está derecho(a) sobre la plataforma, mirando al frente?", "Are you standing straight on the platform, looking ahead?"],
+  qm_peso: ["Você continua parado(a) sobre a plataforma?", "¿Sigue quieto(a) sobre la plataforma?", "Are you still standing on the platform?"],
+  qm_plataforma: ["Você está sobre a plataforma, com os pés nas marcas e de frente para a tela?", "¿Está sobre la plataforma, con los pies en las marcas y frente a la pantalla?", "Are you on the platform, feet on the marks, facing the screen?"],
+  sim_medir: ["Sim, iniciar medição", "Sí, iniciar medición", "Yes, start measuring"],
+  sim_plataforma: ["Sim, estou na plataforma", "Sí, estoy en la plataforma", "Yes, I'm on the platform"],
   plat_titulo: ["Suba na plataforma", "Suba a la plataforma", "Step onto the platform"],
   plat_txt: ["Coloque os pés nas marcas da plataforma e fique de frente para a tela. Você fará todas as medições em pé — os sensores estão embutidos no totem.", "Ponga los pies en las marcas y quédese frente a la pantalla. Todas las mediciones se hacen de pie: los sensores están integrados en el tótem.", "Place your feet on the marks and face the screen. All measurements are taken standing — the sensors are built into the kiosk."],
   plat_ok: ["Estou na plataforma", "Estoy en la plataforma", "I'm on the platform"],
@@ -1328,8 +1339,10 @@ function telaPasso(passo) {
     case "pref": return telaPref(arg);
     case "plataforma":
       return `<div class="etiqueta"><i class="ic ic-scan"></i> 9 × ${esc(t("p_pa").split(" ")[0] === "Pressão" ? "parâmetros" : t("p_pa").split(" ")[0] === "Presión" ? "parámetros" : "parameters")}</div>
-      <div class="medida"><div>${scanner("plataforma", "ativo")}</div><div><h1 data-falar>${esc(t("plat_titulo"))}</h1><p data-falar style="font-size:.85em">${esc(t("plat_txt"))}</p></div></div>
-      ${navTotem(true, t("plat_ok"))}`;
+      <div class="medida"><div>${scanner("plataforma", "ativo")}</div><div><h1 data-falar>${esc(t("plat_titulo"))}</h1><p style="font-size:.8em" class="suave">${esc(t("plat_txt"))}</p>
+        <div class="pergunta" data-falar style="font-size:1.1em;margin:10px 0 0">${esc(t("qm_plataforma"))}</div></div></div>
+      <div class="tnav"><button class="tb sec" onclick="voltarPasso()"><i class="ic ic-arrow-left"></i> ${esc(t("voltar"))}</button>
+        <button class="tb verde" onclick="avancar()"><i class="ic ic-check"></i> ${esc(t("sim_plataforma"))}</button></div>`;
     case "medir": return telaMedir(arg);
     case "imc": return telaImc();
   }
@@ -1389,11 +1402,11 @@ function telaMedir(par) {
   }
   return `<div class="etiqueta"><i class="ic ic-activity"></i> ${esc(t("med_titulo", { i }))}</div>
   <div class="medida"><div>${scanner(par, TOT.medEstado === "medindo" ? "ativo" : m && TOT.medEstado === "feito" ? "feito" : "")}</div>
-    <div><h1 data-falar>${esc(rotuloParam(par))}</h1><p data-falar style="font-size:.85em">${esc(t("i_" + par))}</p>${res}</div></div>
+    <div><h1 data-falar>${esc(rotuloParam(par))}</h1>${TOT.medEstado === "pronto" || !m && TOT.medEstado !== "medindo" ? `<div class="pergunta" data-falar style="font-size:1.1em;margin:10px 0 0">${esc(t("qm_" + par))}</div>` : `<p data-falar style="font-size:.85em">${esc(t("i_" + par))}</p>`}${res}</div></div>
   <div class="tnav">${TOT.medEstado === "medindo" ? "" : `
     <button class="tb sec" onclick="voltarPasso()"><i class="ic ic-arrow-left"></i> ${esc(t("voltar"))}</button>
     ${m && TOT.medEstado === "feito" ? `<button class="tb sec" onclick="iniciarMedicao('${par}')"><i class="ic ic-refresh"></i> ${esc(t("med_repetir"))}</button><button class="tb pri" onclick="avancar()">${esc(t("continuar"))} <i class="ic ic-arrow-right"></i></button>`
-      : `<button class="tb pri" onclick="iniciarMedicao('${par}')"><i class="ic ic-play"></i> ${esc(t("med_iniciar"))}</button>`}`}</div>`;
+      : `<button class="tb verde" onclick="iniciarMedicao('${par}')"><i class="ic ic-check"></i> ${esc(t("sim_medir"))}</button>`}`}</div>`;
 }
 async function iniciarMedicao(par) {
   const dur = TOT.rapido ? 0.8 : (S.cfg.afericaoSeg.min + Math.random() * (S.cfg.afericaoSeg.max - S.cfg.afericaoSeg.min));
