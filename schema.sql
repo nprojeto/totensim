@@ -16,7 +16,7 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
--- Patient — cadastro nacional FICTÍCIO (Conta Cidadã — SIMULADOR)
+-- Patient — cadastro nacional FICTÍCIO (Portal do Governo — SIMULADOR)
 -- ---------------------------------------------------------------------
 create table if not exists pacientes (
   id                uuid primary key default gen_random_uuid(),

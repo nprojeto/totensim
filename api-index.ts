@@ -854,7 +854,7 @@ async function cidadaoLogin(ctx: Ctx) {
   if (modo === "cpf_nasc") {
     exigir(String(d.nascimento ?? "") === p.dataNascimento, "Data de nascimento não confere com a conta de teste.", 401);
   } else if (modo === "conta") {
-    exigir((await sha256(String(d.senha ?? ""))) === p.senhaHash, "Senha da Conta Cidadã (fictícia) incorreta.", 401);
+    exigir((await sha256(String(d.senha ?? ""))) === p.senhaHash, "Senha do Portal do Governo (fictícia) incorreta.", 401);
   }
   const origem = d.origem === "portal" ? "portal" : "totem";
   const token = await criarSessao("cidadao", p.id, null, origem, origem === "portal" ? 120 : 20);
@@ -1680,7 +1680,7 @@ const PUBLICAS = new Set([
   "config_publica", "contas_teste", "cidadao_login", "equipe_login", "sessao_sair", "totem_ping", "totem_ajuda", "painel_estado",
 ]);
 
-// Sessão de cidadão (Conta Cidadã — SIMULADOR)
+// Sessão de cidadão (Portal do Governo — SIMULADOR)
 const CIDADAO = new Set([
   "totem_medir", "totem_finalizar", "totem_cancelar",
   "portal_resumo", "portal_registro", "portal_autorregistro", "portal_revogar_consentimento", "portal_fhir",

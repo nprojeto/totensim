@@ -613,19 +613,19 @@ const I18N = {
   nao_informar: ["Prefiro não informar", "Prefiero no informar", "Prefer not to say"],
   login_titulo: ["Identifique-se", "Identifíquese", "Identify yourself"],
   login_cpf_nasc: ["CPF + data de nascimento", "CPF + fecha de nacimiento", "CPF + date of birth"],
-  login_conta: ["Entrar com Conta Cidadã", "Entrar con Cuenta Ciudadana", "Sign in with Citizen Account"],
+  login_conta: ["Entrar com o Portal do Governo", "Entrar con el Portal del Gobierno", "Sign in with the Government Portal"],
   cpf: ["CPF", "CPF", "CPF"],
   nascimento: ["Data de nascimento", "Fecha de nacimiento", "Date of birth"],
   entrar: ["Entrar", "Entrar", "Sign in"],
   contas_teste: ["Contas de teste (toque para preencher)", "Cuentas de prueba (toque para completar)", "Test accounts (tap to fill)"],
   aviso_cpf: ["Use apenas as contas de teste. Não digite CPF real.", "Use solo cuentas de prueba. No ingrese un CPF real.", "Use test accounts only. Do not type a real CPF."],
-  conta_titulo: ["Conta Cidadã — SIMULADOR", "Cuenta Ciudadana — SIMULADOR", "Citizen Account — SIMULATOR"],
+  conta_titulo: ["Portal do Governo — SIMULADOR", "Portal del Gobierno — SIMULADOR", "Government Portal — SIMULATOR"],
   senha_conta: ["Senha (fictícia)", "Contraseña (ficticia)", "Password (fictitious)"],
   qr_celular: ["QR code pelo celular", "Código QR por el celular", "QR code from phone"],
   qr_instr: ["Escolha a conta de teste e simule a leitura do QR code pelo app no celular.", "Elija la cuenta de prueba y simule la lectura del QR.", "Choose a test account and simulate scanning the QR code."],
   simular_leitura: ["Simular leitura", "Simular lectura", "Simulate scan"],
   ola: ["Olá", "Hola", "Hello"],
-  dados_conta: ["Dados recebidos da Conta Cidadã — SIMULADOR", "Datos de la Cuenta Ciudadana — SIMULADOR", "Data from Citizen Account — SIMULATOR"],
+  dados_conta: ["Dados recebidos do Portal do Governo — SIMULADOR", "Datos del Portal del Gobierno — SIMULADOR", "Data from Government Portal — SIMULATOR"],
   nome_civil: ["Nome civil", "Nombre civil", "Legal name"],
   nome_social: ["Nome social", "Nombre social", "Social name"],
   sexo: ["Sexo", "Sexo", "Sex"],
@@ -1205,7 +1205,7 @@ function abrirContaCidada() {
         <label class="campo">${esc(t("senha_conta"))}<input id="cc-senha" type="password"></label>
         <button class="btn pri grande" onclick="entrarTotem('conta')">${esc(t("entrar"))}</button></div>
       <div class="cartao"><h3><i class="ic ic-smartphone"></i> ${esc(t("qr_celular"))}</h3><p class="peq">${esc(t("qr_instr"))}</p>
-        <div style="display:flex;justify-content:center;margin:6px 0">${qrSvg("SIMULADOR-CONTA-CIDADA-" + TOT.totemId, 120)}</div>
+        <div style="display:flex;justify-content:center;margin:6px 0">${qrSvg("SIMULADOR-PORTAL-GOVERNO-" + TOT.totemId, 120)}</div>
         <select id="cc-qr">${contas.map((c) => `<option value="${c.id}">${esc(c.nomeExibicao)} — ${esc(c.cpf)}</option>`).join("")}</select>
         <button class="btn pri grande" style="margin-top:8px;width:100%" onclick="entrarTotem('qr')">${esc(t("simular_leitura"))}</button></div>
     </div>
@@ -1556,7 +1556,7 @@ function portalBoasVindas() {
       <div class="p-nome">MeuProntuário<b>Saúde</b></div><span class="chip teste">SIMULADOR</span></div>
     <div><h1>Bem-vindo!</h1><p>Seu histórico de triagens, consultas e sinais vitais na palma da mão.</p></div>
     <div class="p-acoes">
-      <button class="p-btn branco" onclick="POR.tela='login';portalTela()">${ic("log-in")} Entrar com a Conta Cidadã</button>
+      <button class="p-btn branco" onclick="POR.tela='login';portalTela()">${ic("log-in")} Entrar com o Portal do Governo</button>
       <button class="p-btn contorno" onclick="POR.tela='login';portalTela()">${ic("users")} Ver contas de teste</button>
       <div class="p-versao">Versão 1.0.0-sim · iOS e Android (simulado)<br>Desenvolvido por NOVALE · dados fictícios</div>
     </div></div></div>`;
@@ -1566,7 +1566,7 @@ async function portalLogin() {
   const desenhar = () => {
     $("#app").innerHTML = `<div class="p-tela">
       <div class="p-appbar"><button class="p-icone" onclick="POR.tela='boas';portalTela()" aria-label="Voltar">${ic("arrow-left")}</button>
-        <div class="p-titulo">Conta Cidadã<small>SIMULADOR — não é um login real</small></div></div>
+        <div class="p-titulo">Portal do Governo<small>SIMULADOR — não é um login real</small></div></div>
       <div class="p-conteudo">
         ${prot ? `<div class="aviso info" style="margin-bottom:12px">${ic("qr")} Você veio pelo QR code do comprovante (protocolo <b>${esc(prot)}</b>). Entre para abrir o registro.</div>` : ""}
         <div class="cartao">
@@ -2240,7 +2240,7 @@ function telaHome() {
   S.lang = "pt"; atualizarFaixa();
   const rotas = [
     ["totem", "scan", "Totem de triagem", "Etapa 1 — login simulado, questionário, 9 parâmetros, senha e comprovante.", "Aparece dentro do equipamento. Toque longo no logo = menu do operador."],
-    ["meu-prontuario", "smartphone", "MeuProntuário Saúde — SIMULADOR", "Etapa 3 — portal do cidadão: linha do tempo, gráficos, autorregistro, consentimentos e acessos.", "Aparece dentro de um smartphone. Login com a Conta Cidadã fictícia."],
+    ["meu-prontuario", "smartphone", "MeuProntuário Saúde — SIMULADOR", "Etapa 3 — portal do cidadão: linha do tempo, gráficos, autorregistro, consentimentos e acessos.", "Aparece dentro de um smartphone. Login com o Portal do Governo fictícia."],
     ["crm", "dashboard", "CRM da unidade", "Etapa 4 — recepção, enfermagem, médico(a) e gestor(a) com a fila ordenada por risco e preferência legal.", "Aparece num monitor de computador. Cada aba pode ter um perfil."],
     ["painel", "monitor", "Painel da sala de espera", "Senha chamada em destaque, 5 anteriores e chamada por voz.", "Clique em “ativar o som” uma vez."],
     ["admin", "sliders", "Administração", "Regras de prioridade, limiares, simulação de chegadas, reset do dia e exportação FHIR.", "Login: admin / demo123"],
