@@ -379,7 +379,7 @@ svg.graf .gg{stroke:#E6ECF7}svg.graf .gt{fill:#6B7794}
 @media print{
   body::before{display:none}
   body *{visibility:hidden}
-  #faixa-sim,#app,#toast,.modal-fundo,#palco,#btn-moldura{display:none!important}
+  #faixa-sim,#app,#toast,.modal-fundo,#palco,#barra-flutuante{display:none!important}
   #print-area,#print-area *{visibility:visible}
   #print-area{display:block;position:absolute;left:0;top:0;width:100%}
   .cor,.chip,table.ficha th,table.tab th,.corbar,.faixa,.cabp{-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -406,9 +406,13 @@ svg.graf .gg{stroke:#E6ECF7}svg.graf .gt{fill:#6B7794}
    MOLDURAS DE DISPOSITIVO — totem, smartphone, monitor e TV
    ===================================================================== */
 .m-topo,.m-baixo,.t-barra,#legenda{display:none}
-#btn-moldura{position:fixed;left:16px;bottom:16px;z-index:9500;display:none;align-items:center;gap:8px;border:1px solid var(--borda2);background:rgba(255,255,255,.9);backdrop-filter:blur(8px);
+#barra-flutuante{position:fixed;left:16px;bottom:16px;z-index:9500;display:flex;gap:8px}
+body.na-home #btn-inicio{display:none}
+#btn-inicio,#btn-moldura{display:none;align-items:center;gap:8px;text-decoration:none;border:1px solid var(--borda2);background:rgba(255,255,255,.9);backdrop-filter:blur(8px);
   color:var(--azul);font-weight:700;border-radius:999px;padding:9px 15px;cursor:pointer;box-shadow:var(--sombra)}
 body.com-moldura-opcao #btn-moldura{display:inline-flex}
+#btn-inicio{display:inline-flex}
+#btn-inicio{background:var(--grad)!important;color:#fff!important;border-color:transparent!important}
 body.emoldurado{overflow:hidden}
 body.emoldurado #palco{height:calc(100vh - 29px);margin-top:29px;padding:24px;display:flex;align-items:center;justify-content:center;gap:56px;overflow:hidden}
 body.emoldurado #moldura{position:relative;flex:none}
@@ -570,7 +574,7 @@ body:not(.emoldurado) .p-nav{padding-bottom:10px}
   </div>
   <div id="legenda"></div>
 </div>
-<button id="btn-moldura" onclick="alternarMoldura()"></button>
+<div id="barra-flutuante"><a id="btn-inicio" href="#/"><i class="ic ic-home"></i> Início</a><button id="btn-moldura" onclick="alternarMoldura()"></button></div>
 <div id="print-area"></div>
 <script>
 /* QR Code Generator for JavaScript — Copyright (c) 2009 Kazuhiko Arase — MIT License (http://www.opensource.org/licenses/mit-license.php). "QR Code" is a registered trademark of DENSO WAVE INCORPORATED. */
@@ -2262,7 +2266,7 @@ function telaHome() {
     <div><h1>TotemSim — Simulador de Totem de Triagem Digital</h1><div style="opacity:.85">Totem + Prontuário de triagem + Portal do cidadão + CRM de fila · 100% simulado</div></div></div></div>
   <div class="conteudo">
     <div class="aviso" style="margin-bottom:14px">Todos os nomes de sistemas de governo aqui são fictícios. Nenhuma integração real. Todo limiar clínico é parâmetro de demonstração, não validado clinicamente. O totem não substitui avaliação médica nem acolhimento humanizado.</div>
-    <div class="grade g3">${rotas.map(([r, i, n, d, dica]) => `<a class="cartao rota-card" href="#/${r}" target="_blank"><div class="rico">${ic(i)}</div><h2>${n}</h2><p>${d}</p><div class="peq suave">${dica}</div><code>#/${r}</code></a>`).join("")}
+    <div class="grade g3">${rotas.map(([r, i, n, d, dica]) => `<a class="cartao rota-card" href="#/${r}"><div class="rico">${ic(i)}</div><h2>${n}</h2><p>${d}</p><div class="peq suave">${dica}</div><code>#/${r}</code></a>`).join("")}
       <div class="cartao"><h2><i class="ic ic-play"></i> Roteiro de demonstração (5 min)</h2><ol class="peq" style="padding-left:18px;margin:0">
         <li><b>Admin</b> → “Popular demonstração”. Abra <b>CRM</b> (medico1), <b>Painel</b> e <b>Totem</b> em abas separadas.</li>
         <li>No CRM, mostre a fila: Pedro (laranja, 35 anos) no topo; Antônia (80+, verde) à frente de quem é geral; Bruno (doador) atrás dos prioritários.</li>
@@ -2289,6 +2293,7 @@ function prepararMoldura(rota) {
   const ativa = !!tipo && larga && molduraLigada();
   document.body.classList.toggle("emoldurado", ativa);
   document.body.classList.toggle("com-moldura-opcao", !!tipo && larga);
+  document.body.classList.toggle("na-home", !rota);
   const m = $("#moldura");
   m.className = ativa ? tipo : "";
   m.style.zoom = "";
