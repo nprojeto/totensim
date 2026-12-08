@@ -71,7 +71,7 @@ const CONFIG_PADRAO = {
   falhaEnvioPct: 10,             // % de falha simulada no envio ao prontuário nacional
   painelExibicao: "senha",       // "senha" | "primeiroNome"
   inatividadeSeg: 60,
-  afericaoSeg: { min: 10, max: 25 },
+  afericaoSeg: { min: 2, max: 4 },   // duração simulada de cada medição (s)
   versaoTermo: "2026.12-SIM",
 };
 type Config = typeof CONFIG_PADRAO;
