@@ -34,6 +34,8 @@ São três arquivos, sem framework e sem etapa de build.
 | `#/painel` | TV da sala de espera. Clique uma vez em "ativar o som". |
 | `#/admin` | Configurações, regras, limiares, simulação, reset e exportação FHIR. |
 
+No computador, cada tela aparece dentro do seu equipamento: o totem com sensores e balança, o app do cidadão num smartphone, o CRM num monitor e o painel numa TV. O botão **Ver sem o equipamento**, no canto inferior esquerdo, mostra a tela cheia. Em telas estreitas, como a de um celular de verdade, a moldura some sozinha.
+
 Abas do mesmo navegador sincronizam na hora pelo BroadcastChannel. Aparelhos diferentes atualizam a cada 1,5 a 3 segundos.
 
 ## Contas de teste
