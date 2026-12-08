@@ -36,4 +36,4 @@ jobs:
       - name: Publicar (sem verificação de JWT — a função tem sessão própria)
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase functions deploy api --no-verify-jwt --project-ref "$PROJECT_REF" --use-api
+        run: supabase functions deploy api --no-verify-jwt --project-ref "$PROJECT_REF" --use-api --yes
