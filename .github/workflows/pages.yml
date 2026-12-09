@@ -1,5 +1,7 @@
 # Publica o index.html no GitHub Pages a cada push na main.
 # Pré-requisito (uma vez só): Settings → Pages → Source: "GitHub Actions".
+# Dois jobs (montar → publicar), como no modelo oficial do GitHub: evita a falha
+# "No artifacts named github-pages" quando a publicação lê o pacote cedo demais.
 name: Publicar site (GitHub Pages)
 
 on:
@@ -15,14 +17,11 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  publicar:
+  montar:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Montar a pasta do site (só a interface)
@@ -34,5 +33,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  publicar:
+    needs: montar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
