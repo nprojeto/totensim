@@ -71,6 +71,7 @@ Abas do mesmo navegador sincronizam na hora pelo BroadcastChannel. Aparelhos dif
 | `medico1` | Médica, consultório 1 |
 | `medico2` | Médico, consultório 2 |
 | `gestor` | Gestor(a) |
+| `farmacia` | Farmácia (retirada de medicamentos) |
 | `admin` | Administrador (pode tudo e acessa `#/admin`) |
 
 ## Roteiro de demonstração (5 minutos)
@@ -85,6 +86,18 @@ Abas do mesmo navegador sincronizam na hora pelo BroadcastChannel. Aparelhos dif
 5. No CRM do médico, clique em **Chamar próximo**. O painel mostra e fala a senha. Abra a triagem completa e o ECG, preencha o SOAP e o CID-10 e clique em **Finalizar**.
 6. Em `#/meu-prontuario`, entre com o mesmo paciente (senha `teste123`). A consulta aparece na linha do tempo, junto com os gráficos, o autorregistro, os consentimentos e o histórico de acesso.
 7. Como gestor, mostre o tempo médio por cor, o volume por hora, o percentual de prioritários, os totens ativos, o mapa de calor de sintomas e a auditoria.
+
+## Prescrição, sala de medicação e farmácia (v6)
+
+1. Na consulta, o médico prescreve cada medicamento com via, posologia, quantidade e **destino**:
+   - **Na unidade:** o paciente vai para a fila da **sala de medicação**. A enfermagem atende pela aba *Sala de medicação* do CRM, chama, administra e registra lote e observação.
+   - **Farmácia:** o paciente vai para a fila da **farmácia** para retirar os remédios de uso em casa. O login `farmacia` atende, chama, entrega e registra lote, validade e quantidade.
+2. Se houver as duas coisas, a farmácia só libera depois que a medicação na unidade termina.
+3. As duas filas seguem a mesma regra: risco, depois preferência legal, depois hora do pedido. O painel chama com o local: "Sala de medicação" ou "Farmácia — guichê 1".
+4. **Segurança:** se a prescrição bate com uma alergia declarada no totem (por exemplo, dipirona para quem é alérgico a dipirona), o sistema avisa o médico. Se ele mantiver a prescrição, isso fica na auditoria.
+5. O app do cidadão mostra o **próximo passo** ("Dirija-se à sala de medicação", "Retire seus remédios na farmácia"). O registro mostra o que foi administrado e o que foi entregue.
+6. O FHIR exporta MedicationRequest, MedicationAdministration e MedicationDispense.
+7. "Popular demonstração" já deixa Carlos e Helena atendidos, com medicação na unidade e receita para a farmácia.
 
 ## Regra da fila (backend)
 

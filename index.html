@@ -561,6 +561,15 @@ body:not(.emoldurado) .p-nav{padding-bottom:10px}
 .p-nav button.ativo .ic{filter:drop-shadow(0 4px 8px rgba(47,91,255,.4))}
 .p-conteudo table.ficha th{width:40%}
 
+/* Prescrição e próximos passos (v6) */
+.presc{display:grid;grid-template-columns:1.4fr 1fr 1.2fr auto;gap:6px;margin-bottom:8px;align-items:center;padding:8px;border:1px solid var(--borda);border-radius:14px;background:var(--sup2)}
+.presc>:nth-child(1){grid-column:1/3;grid-row:1}.presc>:nth-child(2){grid-column:3;grid-row:1}.presc>:nth-child(6){grid-column:4;grid-row:1/3}
+.presc>:nth-child(3){grid-column:1;grid-row:2}.presc>:nth-child(4){grid-column:2;grid-row:2}.presc>:nth-child(5){grid-column:3;grid-row:2}
+.p-proximo{display:flex;gap:12px;align-items:center;background:var(--grad);color:#fff;border-radius:18px;padding:14px 16px;margin-bottom:12px;box-shadow:0 10px 24px rgba(47,91,255,.3)}
+.p-proximo .ic{width:28px;height:28px;flex:none}
+.p-proximo b{display:block}.p-proximo span{font-size:13px;opacity:.9}
+.p-proximo.chamado{background:linear-gradient(135deg,#118C57,#20D6A5);animation:aceso 1.2s infinite}
+
 </style>
 
 </head>
@@ -1030,7 +1039,17 @@ function htmlRegistro(reg, opts = {}) {
   <table class="tab"><tr><th>Parâmetro</th><th>Valor</th><th>Referência</th><th>Status</th></tr>${ORDEM_PARAM.map(linhaParam).join("")}</table>
   ${ecg ? `<div class="secao">ECG — ${esc(ult.ecg.valorTexto)}</div>${svgEcg(ecg, { mini: !opts.ecgGrande, altura: opts.ecgGrande ? 220 : 120 })}<div class="peq suave">${esc(tPT("ecg_aviso"))}</div>` : ""}
   ${cons}
+  ${htmlPedidos(reg.pedidos)}
   <div class="aviso" style="margin-top:14px">${esc(reg.aviso || tPT("aviso_triagem"))} · Limiares de demonstração, não validados clinicamente.</div>`;
+}
+function htmlPedidos(pedidos) {
+  if (!pedidos || !pedidos.length) return "";
+  const sit = { pendente: "pendente", administrado: "administrado", nao_administrado: "não administrado", dispensado: "entregue", indisponivel: "indisponível" };
+  const st = { aguardando_etapa: "aguarda a medicação", aguardando: "aguardando", chamado: "chamado", em_andamento: "em atendimento", concluido: "concluído", nao_compareceu: "não compareceu", cancelado: "cancelado" };
+  return `<div class="secao">Medicação e farmácia</div>` + pedidos.map((p) => `
+    <table class="tab" style="margin-bottom:10px"><tr><th colspan="4">${p.tipo === "farmacia" ? "Retirar na farmácia (uso em casa)" : "Administrar na unidade"} — ${esc(p.local || "")} · ${esc(st[p.status] || p.status)}${p.responsavelNome && p.status === "concluido" ? " · " + esc(p.responsavelNome) : ""}</th></tr>
+    ${(p.itens || []).map((it) => `<tr><td><b>${esc(it.medicamento)}</b></td><td>${esc(it.via)} · ${esc(it.posologia || "")}${it.quantidade ? " · " + esc(it.quantidade) : ""}</td>
+      <td>${esc(sit[it.situacao] || "pendente")}${it.horario && it.situacao !== "pendente" ? " às " + fmtHora(it.horario) : ""}</td><td class="peq">${it.lote ? "Lote " + esc(it.lote) : ""}${it.obs ? " " + esc(it.obs) : ""}</td></tr>`).join("")}</table>`).join("");
 }
 function htmlConsulta(c, a) {
   return `<div class="secao">Evolução médica (SOAP) — ${esc(c.medico || a.medicoNome || "")} ${c.consultorio ? "· consultório " + esc(c.consultorio) : ""}</div>
@@ -1039,7 +1058,7 @@ function htmlConsulta(c, a) {
     <tr><th>A — Avaliação</th><td>${esc(c.avaliacao || "—")}</td></tr><tr><th>P — Plano</th><td>${esc(c.plano || "—")}</td></tr>
     <tr><th>CID-10</th><td>${(c.cid || []).map((x) => `<b>${esc(x.codigo)}</b> ${esc(x.descricao)}`).join("<br>") || "—"}</td></tr>
     <tr><th>Conduta</th><td>${esc(c.conduta || "—")}</td></tr>
-    <tr><th>Prescrição (simulada)</th><td>${(c.prescricao || []).map((x) => `${esc(x.medicamento)} — ${esc(x.posologia || "")}`).join("<br>") || "—"}</td></tr>
+    <tr><th>Prescrição (simulada)</th><td>${(c.prescricao || []).map((x) => `${esc(x.medicamento)} — ${esc(x.via || "")} ${esc(x.posologia || "")}${x.quantidade ? " · " + esc(x.quantidade) : ""} <span class="chip">${x.destino === "farmacia" ? "farmácia" : "na unidade"}</span>`).join("<br>") || "—"}</td></tr>
     <tr><th>Encaminhamento</th><td>${esc(c.encaminhamento || "—")}</td></tr>
   </table>`;
 }
@@ -1634,6 +1653,8 @@ function portalRender() {
       <button class="p-icone" onclick="portalCarregar()" aria-label="Atualizar">${ic("refresh")}</button>
       <button class="p-icone" onclick="portalSair()" aria-label="Sair">${ic("log-out")}</button></div>
     <div class="p-conteudo">
+      ${(d.proximos || []).map((p) => `<div class="p-proximo ${p.status === "chamado" ? "chamado" : ""}">${ic(p.status === "chamado" ? "megaphone" : "pill")}<div><b>${p.status === "chamado" ? "Você está sendo chamado(a)!" : "Próximo passo"}</b>
+        <span>${p.tipo === "farmacia" ? (p.status === "aguardando_etapa" ? "Depois da medicação, retire seus remédios na farmácia" : "Retire seus remédios na farmácia") : "Dirija-se à sala de medicação"} · ${esc(p.local)} · senha ${esc(p.senha)}</span></div></div>`).join("")}
       ${d.pendentes.length ? `<div class="aviso" style="margin-bottom:12px">${ic("cloud")} ${d.pendentes.length} registro(s) aguardando reenvio (falha de rede simulada).</div>` : ""}
       ${portalAba()}
     </div>
@@ -1642,7 +1663,9 @@ function portalRender() {
 }
 function itemLinha(a) {
   const cor = a.corFinal || a.corSugerida;
-  const etapas = ["Totem", a.corFinal ? "Enfermagem" : null, a.status === "finalizado" ? "Consulta" : null].filter(Boolean);
+  const peds = (POR.dados?.pedidosPorAtendimento || []).filter((p) => p.atendimentoId === a.id && p.status === "concluido");
+  const etapas = ["Totem", a.corFinal ? "Enfermagem" : null, a.status === "finalizado" ? "Consulta" : null,
+    peds.some((p) => p.tipo === "administracao") ? "Medicação" : null, peds.some((p) => p.tipo === "farmacia") ? "Farmácia" : null].filter(Boolean);
   const resumo = a.consulta?.cid?.length ? a.consulta.cid.map((c) => c.codigo + " · " + c.descricao).join("; ") : a.consulta?.avaliacao || STATUS_TXT[a.status];
   return `<button class="p-item linha-tempo" onclick="portalAbrir('${a.id}')" style="--cor:${cor ? COR_HEX[cor] : "#8A93A6"}">
     <span class="p-dia"><b>${fmtData(a.chegadaEm).slice(0, 5)}</b><small>${fmtHora(a.chegadaEm)}</small></span>
@@ -1745,7 +1768,9 @@ async function portalRevogar(id) {
 // ETAPA 4 — CRM DA UNIDADE (recepção, enfermagem, médico, gestor)
 // =====================================================================
 const CRM = { aba: null, dados: null, sel: null, det: null, soap: {}, filtroEnf: "triagem", audAcao: "" };
-const PERFIL_TXT = { recepcao: "Recepção", enfermagem: "Enfermagem", medico: "Médico(a)", gestor: "Gestor(a)", admin: "Administrador" };
+const PERFIL_TXT = { recepcao: "Recepção", enfermagem: "Enfermagem", medico: "Médico(a)", gestor: "Gestor(a)", admin: "Administrador", farmacia: "Farmácia", medicacao: "Sala de medicação" };
+const ABAS_DO_PERFIL = { admin: ["recepcao", "enfermagem", "medicacao", "medico", "farmacia", "gestor"], enfermagem: ["enfermagem", "medicacao"] };
+const ICONE_ABA = { recepcao: "users", enfermagem: "clipboard", medicacao: "pill", medico: "stethoscope", farmacia: "pill", gestor: "chart", auditoria: "history" };
 
 function telaCRM() {
   S.lang = "pt"; atualizarFaixa();
@@ -1753,7 +1778,7 @@ function telaCRM() {
   CRM.usuario = lerSessaoExtra().usuario;
   if (!CRM.usuario) { limparSessao(); return crmLogin(); }
   const p = CRM.usuario.perfil;
-  if (!CRM.aba) CRM.aba = p === "admin" ? "recepcao" : p;
+  if (!CRM.aba) CRM.aba = (ABAS_DO_PERFIL[p] || [p])[0];
   crmShell();
   crmCarregar();
   S.timers.push(setInterval(() => { if (CRM.aba === "gestor") crmDashboard(true); else crmCarregar(); }, 3000));
@@ -1783,11 +1808,11 @@ async function crmSair() { try { await api("sessao_sair", {}); } catch {} limpar
 
 function crmShell() {
   const p = CRM.usuario.perfil;
-  const abas = p === "admin" ? ["recepcao", "enfermagem", "medico", "gestor"] : [p];
+  const abas = ABAS_DO_PERFIL[p] || [p];
   $("#app").innerHTML = cabecalho("CRM — " + (S.cfg?.unidade || ""), `${CRM.usuario.nome} · ${PERFIL_TXT[p]}${CRM.usuario.consultorio ? " · consultório " + CRM.usuario.consultorio : ""}`,
     `<a class="btn" href="#/painel" target="_blank"><i class="ic ic-monitor"></i> Painel</a>${p === "admin" ? `<a class="btn" href="#/admin" target="_blank"><i class="ic ic-sliders"></i> Admin</a>` : ""}<button class="btn" onclick="crmSair()"><i class="ic ic-log-out"></i> Sair</button>`) +
-    `<div class="subcab">${abas.map((a) => `<button class="${CRM.aba === a ? "ativo" : ""}" onclick="CRM.aba='${a}';CRM.sel=null;CRM.det=null;crmShell();crmCarregar()">${PERFIL_TXT[a]}</button>`).join("")}
-      ${p === "gestor" || p === "admin" ? `<button class="${CRM.aba === "auditoria" ? "ativo" : ""}" onclick="CRM.aba='auditoria';crmShell();crmAuditoria()">Auditoria</button>` : ""}</div>
+    `<div class="subcab">${abas.map((a) => `<button class="${CRM.aba === a ? "ativo" : ""}" onclick="CRM.aba='${a}';CRM.sel=null;CRM.det=null;crmShell();crmCarregar()">${ic(ICONE_ABA[a])} ${PERFIL_TXT[a]}</button>`).join("")}
+      ${p === "gestor" || p === "admin" ? `<button class="${CRM.aba === "auditoria" ? "ativo" : ""}" onclick="CRM.aba='auditoria';crmShell();crmAuditoria()">${ic("history")} Auditoria</button>` : ""}</div>
     <div class="conteudo" id="crm-corpo">${carregando()}</div>` + rodape();
   if (CRM.aba === "gestor") crmDashboard();
   else if (CRM.aba === "auditoria") crmAuditoria();
@@ -1802,6 +1827,7 @@ function aoMudarRemoto() {
 }
 async function crmCarregar() {
   if (["gestor", "auditoria"].includes(CRM.aba) || !$("#crm-lista")) return;
+  if (ehAbaPedido()) return pedCarregar();
   try { CRM.dados = await api("fila_listar", {}); crmRenderLista(); }
   catch (e) { if (e.status !== 401) console.warn(e); }
 }
@@ -1818,7 +1844,8 @@ function cardFila(r) {
         <div class="linha" style="gap:6px;margin-top:3px">${corChip(r.cor)} <span class="status">${esc(STATUS_TXT[r.status])}</span>
         ${r.cor && !r.corConfirmada && r.status === "aguardando_triagem" ? '<span class="chip decl">cor sugerida</span>' : ""}
         ${r.chamadas ? `<span class="chip"><i class="ic ic-megaphone"></i> ${r.chamadas}× ${r.consultorio ? "· cons. " + esc(r.consultorio) : ""}</span>` : ""}
-        ${!r.consentimento ? '<span class="chip recusado" style="text-decoration:none">sem consentimento</span>' : ""}</div></div></div>
+        ${!r.consentimento ? '<span class="chip recusado" style="text-decoration:none">sem consentimento</span>' : ""}
+        ${(r.pedidos || []).map((p) => `<span class="chip ${p.status === "concluido" ? "auto" : "decl"}">${ic("pill")} ${p.tipo === "farmacia" ? "Farmácia" : "Medicação"}: ${esc(STATUS_PEDIDO[p.status] || p.status)}</span>`).join("")}</div></div></div>
     ${selos ? `<div class="linha" style="gap:5px;margin-top:6px">${selos}</div>` : ""}
     <div class="motivo">${esc(r.motivoPosicao || (STATUS_TXT[r.status] + " · chegou " + r.horaChegada))}${r.esperaMin != null ? ` · espera ${r.esperaMin} min` : ""}</div></div>`;
 }
@@ -1853,6 +1880,7 @@ function crmRenderLista() {
   if (CRM.aba === "recepcao" && CRM.sel && CRM.det) crmRenderDet(true);
 }
 async function crmSelecionar(id) {
+  if (ehAbaPedido()) return pedSelecionar(id);
   lerSoap();
   if (CRM.sel !== id) { CRM.corEscolhida = null; CRM.justTxt = ""; }
   CRM.sel = id;
@@ -1877,6 +1905,7 @@ function crmRenderDet() {
   if (CRM.aba === "recepcao") return (el.innerHTML = detRecepcao());
   if (CRM.aba === "enfermagem") return (el.innerHTML = detEnfermagem());
   if (CRM.aba === "medico") return (el.innerHTML = detMedico());
+  if (ehAbaPedido()) return (el.innerHTML = detPedido());
 }
 function cabDet(a, p) {
   return `<div class="linha"><span class="senha-grande" style="font-size:38px">${esc(a.senha)}</span><div><h2 style="margin:0">${esc(p.nomeExibicao)}</h2>
@@ -1935,7 +1964,8 @@ function detMedico() {
   const cidSel = new Set(s.cid || []);
   const ult = ultimaPorParam(reg.observacoes);
   const alertas = ORDEM_PARAM.filter((p) => ult[p] && ult[p].status !== "normal").map((p) => `<span class="chip ${ult[p].status === "alerta" ? "recusado" : "decl"}" style="text-decoration:none">${esc(tPT("p_" + p))}: ${esc(ult[p].valorTexto)} ${esc(tPT("st_" + ult[p].status))}</span>`).join(" ");
-  const pres = s.prescricao || [{}, {}, {}];
+  const pres = s.prescricao && s.prescricao.length ? s.prescricao : [{}];
+  const alergias = (a.questionario?.alergias || []).filter((x) => x !== "nenhuma");
   return `<div class="cartao">${cabDet(a, reg.paciente)}
     <div class="linha" style="margin-top:8px">${corChip(a.cor, true)} ${(a.selos || []).map((x) => seloChip(x)).join(" ")}</div>
     ${alertas ? `<div class="linha" style="margin-top:8px"><i class="ic ic-alert" style="color:var(--atencao)"></i> ${alertas}</div>` : ""}
@@ -1955,11 +1985,31 @@ function detMedico() {
       ${S.cfg.catalogos.cid10.map(([c, d]) => `<label><input type="checkbox" value="${c}" ${cidSel.has(c) ? "checked" : ""}> <b>${c}</b> ${esc(d)}</label>`).join("")}</div>
     <div class="grade g2" style="margin-top:10px"><label class="campo">Conduta<textarea id="s-cond">${esc(s.conduta || "")}</textarea></label>
       <label class="campo">Encaminhamento<textarea id="s-enc">${esc(s.encaminhamento || "")}</textarea></label></div>
-    <label class="campo">Prescrição (simulada)</label>
-    <div id="s-presc">${pres.map((x) => `<div class="grade g2" style="margin-bottom:6px"><input type="text" placeholder="Medicamento" value="${esc(x.medicamento || "")}"><input type="text" placeholder="Posologia" value="${esc(x.posologia || "")}"></div>`).join("")}</div>
+    <div class="secao">Prescrição (simulada)</div>
+    ${alergias.length ? `<div class="aviso erro" style="margin-bottom:8px">${ic("alert")} <b>Alergias declaradas:</b> ${esc(alergias.map((x) => tPT("alg_" + x)).join(", "))}${a.questionario?.alergiaOutro ? " (" + esc(a.questionario.alergiaOutro) + ")" : ""}</div>` : ""}
+    <div class="peq suave" style="margin-bottom:6px">“Na unidade” envia o paciente para a <b>sala de medicação</b> (a enfermagem administra). “Farmácia” envia para a <b>fila da farmácia</b> (retirar para uso em casa).</div>
+    <datalist id="lista-med">${S.cfg.catalogos.medicamentosPrescricao.map((m) => `<option value="${esc(m.nome)}">`).join("")}</datalist>
+    <div id="s-presc">${pres.map(linhaPrescricao).join("")}</div>
+    <button class="btn" onclick="lerSoap();(CRM.soap['${a.id}'].prescricao=CRM.soap['${a.id}'].prescricao||[]).push({});crmRenderDet()">${ic("plus")} Adicionar medicamento</button>
     <button class="btn ok grande" style="margin-top:10px" onclick="crmFinalizar('${a.id}')"><i class="ic ic-send"></i> Finalizar consulta e enviar ao prontuário</button>` : ""}
     <div class="secao">Triagem completa</div>${htmlRegistro(reg)}
     ${historicoHtml(reg.historico)}</div>`;
+}
+function linhaPrescricao(x) {
+  const vias = S.cfg.catalogos.vias;
+  return `<div class="presc">
+    <input type="text" list="lista-med" placeholder="Medicamento" value="${esc(x.medicamento || "")}" onchange="sugerirPrescricao(this)">
+    <select>${vias.map((v) => `<option ${x.via === v ? "selected" : ""}>${v}</option>`).join("")}</select>
+    <input type="text" placeholder="Posologia" value="${esc(x.posologia || "")}">
+    <input type="text" placeholder="Quantidade" value="${esc(x.quantidade || "")}">
+    <select class="dest"><option value="unidade" ${x.destino !== "farmacia" ? "selected" : ""}>Na unidade (medicação)</option><option value="farmacia" ${x.destino === "farmacia" ? "selected" : ""}>Farmácia (levar para casa)</option></select>
+    <button class="btn" title="Remover" onclick="this.parentNode.remove()">${ic("x")}</button></div>`;
+}
+function sugerirPrescricao(inp) {
+  const m = S.cfg.catalogos.medicamentosPrescricao.find((x) => x.nome === inp.value);
+  if (!m) return;
+  const [, via, pos, qtd, dest] = inp.parentNode.querySelectorAll("input,select");
+  via.value = m.via; if (!pos.value) pos.value = m.posologia; qtd.value = m.quantidade || ""; dest.value = m.destino;
 }
 function resumoObjetivo(ult) {
   const p = (k) => ult[k] ? `${tPT("p_" + k)} ${ult[k].valorTexto}${ult[k].unidade ? " " + ult[k].unidade : ""}` : null;
@@ -1971,7 +2021,7 @@ function lerSoap() {
   CRM.soap[id] = {
     subjetivo: $("#s-s").value, objetivo: $("#s-o").value, avaliacao: $("#s-a").value, plano: $("#s-p").value,
     cid: [...document.querySelectorAll("#s-cid input:checked")].map((i) => i.value), conduta: $("#s-cond").value, encaminhamento: $("#s-enc").value,
-    prescricao: [...document.querySelectorAll("#s-presc .grade")].map((g) => { const [m, p] = g.querySelectorAll("input"); return { medicamento: m.value, posologia: p.value }; }),
+    prescricao: [...document.querySelectorAll("#s-presc .presc")].map((g) => { const [m, via, pos, qtd, dest] = g.querySelectorAll("input,select"); return { medicamento: m.value, via: via.value, posologia: pos.value, quantidade: qtd.value, destino: dest.value }; }),
   };
 }
 
@@ -2024,12 +2074,21 @@ async function crmIniciar(id) {
   lerSoap();
   if (await crmAcao("medico_iniciar", { id }, "Atendimento iniciado.")) { CRM.det = await api("atendimento_detalhe", { id }); crmRenderDet(); }
 }
-async function crmFinalizar(id) {
+async function crmFinalizar(id, confirmarAlergia) {
   lerSoap();
-  const r = await crmAcao("medico_finalizar", { id, consulta: CRM.soap[id] }, "Consulta finalizada.");
-  if (r) {
+  try {
+    const r = await api("medico_finalizar", { id, consulta: CRM.soap[id], confirmarAlergia: !!confirmarAlergia });
+    avisarMudanca("fila");
+    const dest = (r.pedidos || []).map((p) => p.tipo === "farmacia" ? (p.status === "aguardando_etapa" ? "farmácia (depois da medicação)" : "farmácia") : "sala de medicação");
+    avisar(dest.length ? `Consulta finalizada. Paciente encaminhado para: ${dest.join(" e ")}.` : "Consulta finalizada.");
     avisar(r.envioStatus === "enviado" ? "Registro enviado ao MeuProntuário Saúde ✓" : r.envioStatus === "pendente" ? "Falha de rede simulada — registro na fila de reenvio ⟳" : "Paciente sem consentimento — registro ficou só na unidade.");
-    delete CRM.soap[id]; CRM.sel = null; CRM.det = null; crmRenderDet();
+    delete CRM.soap[id]; CRM.sel = null; CRM.det = null; crmRenderDet(); crmCarregar();
+  } catch (e) {
+    if (e.status === 409 && /^ALERGIA/.test(e.message)) {
+      if (confirm(e.message + "\n\nManter a prescrição mesmo assim? (fica registrado na auditoria)")) return crmFinalizar(id, true);
+      return;
+    }
+    erroUI(e);
   }
 }
 async function crmAdicionar() {
@@ -2083,6 +2142,8 @@ async function crmDashboard(silencioso) {
         <div class="kpi"><div class="n">${d.pctPrioritarios}%</div><div class="r">com preferência legal</div></div>
         <div class="kpi"><div class="n">${d.taxaNaoComparecimento}%</div><div class="r">não comparecimento (${d.naoCompareceram})</div></div>
         <div class="kpi"><div class="n">${d.totensAtivos}/${d.totens.length}</div><div class="r">totens ativos (sinal &lt; 3 min)</div></div></div>
+      <div class="grade g2" style="margin-top:14px">${(d.pedidos || []).map((p) => `<div class="kpi"><div class="ki">${ic("pill")}</div><div><div class="n">${p.aguardando}<span class="peq suave"> aguardando</span></div>
+        <div class="r">${p.tipo === "farmacia" ? "Farmácia" : "Sala de medicação"} · ${p.concluidos} concluídos de ${p.total} · espera média ${p.esperaMediaMin != null ? p.esperaMediaMin + " min" : "—"}</div></div></div>`).join("")}</div>
       <div class="grade g2" style="margin-top:14px">
         <div class="cartao"><h3>Tempo médio de espera por cor (chegada → chamada)</h3>${barrasCor}</div>
         <div class="cartao"><h3>Volume por hora de chegada</h3>${vol}</div></div>
@@ -2103,6 +2164,121 @@ async function crmAuditoria() {
       <table class="tab" style="margin-top:10px"><tr><th>Data/hora</th><th>Usuário</th><th>Perfil</th><th>Ação</th><th>Paciente · senha</th><th>Detalhe</th></tr>
       ${d.eventos.map((e) => `<tr><td class="peq">${fmtDataHora(e.criadoEm)}</td><td>${esc(e.usuarioNome)}</td><td>${esc(e.perfil)}</td><td><b>${esc(e.acao)}</b></td>
         <td class="peq">${esc(e.nomeSocial || e.nomeCivil || "")}${e.senha ? " · " + esc(e.senha) : ""}</td><td class="peq"><code>${esc(JSON.stringify(e.detalhe))}</code></td></tr>`).join("")}</table></div>`;
+  } catch (e) { erroUI(e); }
+}
+
+// =====================================================================
+// SALA DE MEDICAÇÃO (enfermagem) e FARMÁCIA — filas geradas pela prescrição
+// =====================================================================
+const STATUS_PEDIDO = { aguardando_etapa: "aguarda medicação", aguardando: "aguardando", chamado: "chamado", em_andamento: "em atendimento", concluido: "concluído", nao_compareceu: "não compareceu", cancelado: "cancelado" };
+function ehAbaPedido() { return CRM.aba === "medicacao" || CRM.aba === "farmacia"; }
+function tipoAba() { return CRM.aba === "farmacia" ? "farmacia" : "administracao"; }
+
+async function pedCarregar() {
+  try { CRM.pdados = await api("pedidos_listar", { tipo: tipoAba() }); pedRenderLista(); }
+  catch (e) { if (e.status !== 401) console.warn(e); }
+}
+function cardPedido(r) {
+  const alerg = (r.alergias || []).filter((x) => x !== "nenhuma");
+  return `<div class="card ${r.corRisco || ""} ${r.estagnado ? "estagnado" : ""} ${CRM.sel === r.id ? "sel" : ""}" onclick="crmSelecionar('${r.id}')">
+    ${r.posicao ? `<span class="pos">#${r.posicao}</span>` : ""}
+    <div class="linha" style="flex-wrap:nowrap;align-items:flex-start"><span class="senha">${esc(r.senha)}</span>
+      <div style="flex:1;min-width:0"><b>${esc(r.nome)}</b> · ${r.idade} anos ${alerg.length ? `<span class="chip recusado" style="text-decoration:none" title="Alergias">${ic("alert")} alergia</span>` : ""}
+        <div class="linha" style="gap:6px;margin-top:3px">${corChip(r.corRisco)} <span class="status">${esc(STATUS_PEDIDO[r.status])}</span>
+          ${r.chamadas ? `<span class="chip">${ic("megaphone")} ${r.chamadas}×</span>` : ""}</div></div></div>
+    <div class="linha" style="gap:5px;margin-top:6px">${(r.itens || []).map((i) => `<span class="chip">${ic("pill")} ${esc(i.medicamento.split(" — ")[0])}${i.situacao && i.situacao !== "pendente" ? " · " + esc(SITUACAO_TXT[i.situacao]) : ""}</span>`).join("")}</div>
+    <div class="motivo">${esc(r.motivoPosicao || (STATUS_PEDIDO[r.status] + " · pedido às " + r.horaPedido))}${r.prescritorNome ? " · prescrito por " + esc(r.prescritorNome) : ""}</div></div>`;
+}
+const SITUACAO_TXT = { pendente: "pendente", administrado: "administrado", nao_administrado: "não administrado", dispensado: "entregue", indisponivel: "indisponível" };
+function pedRenderLista() {
+  const d = CRM.pdados; if (!d) return;
+  const farm = d.tipo === "farmacia";
+  $("#crm-alertas").innerHTML = "";
+  $("#crm-topo").innerHTML = `<div class="linha" style="margin-bottom:10px"><h2 style="margin:0">${ic(farm ? "pill" : "pill")} ${farm ? "Farmácia" : "Sala de medicação"} (${d.fila.length})</h2><span class="esp"></span>
+      <button class="btn pri grande" onclick="pedChamar()">${ic("megaphone")} Chamar próximo</button></div>
+    <div class="peq suave" style="margin-bottom:8px">${farm ? "Retirada de medicamentos para uso em casa, conforme prescrição." : "Medicamentos prescritos para administrar aqui na unidade."} Ordem: risco → preferência legal → hora do pedido. Local no painel: <b>${esc(d.local)}</b>.</div>`;
+  const and = d.andamento.map(cardPedido).join(""), et = d.aguardandoEtapa.map(cardPedido).join(""), enc = d.encerrados.map(cardPedido).join("");
+  $("#crm-lista").innerHTML = (d.fila.length ? d.fila.map(cardPedido).join("") : `<div class="cartao vazio">Ninguém aguardando ${farm ? "na farmácia" : "medicação"}.</div>`) +
+    (and ? `<div class="secao">Chamados / em atendimento</div>${and}` : "") +
+    (et ? `<div class="secao">Aguardando a medicação na unidade</div>${et}` : "") +
+    (enc ? `<details style="margin-top:10px"><summary class="secao" style="cursor:pointer">Concluídos hoje (${d.encerrados.length})</summary><div class="lista">${enc}</div></details>` : "");
+  if (!CRM.sel) { const meu = d.andamento.find((x) => x.responsavelId === CRM.usuario.id); if (meu) pedSelecionar(meu.id); }
+}
+async function pedSelecionar(id) {
+  if (CRM.sel !== id) CRM.pmarcas = {};
+  CRM.sel = id;
+  $("#crm-det").innerHTML = `<div class="cartao">${carregando()}</div>`;
+  try { CRM.pdet = await api("pedido_detalhe", { id }); CRM.det = CRM.pdet; crmRenderDet(); pedRenderLista(); }
+  catch (e) { erroUI(e); }
+}
+function lerMarcas() {
+  document.querySelectorAll("#ped-itens [data-i]").forEach((row) => {
+    const i = row.dataset.i, q = (k) => row.querySelector(`[data-k="${k}"]`);
+    CRM.pmarcas[i] = { indice: +i, situacao: row.querySelector("input[type=radio]:checked")?.value || "", lote: q("lote")?.value || "", validade: q("validade")?.value || "", quantidadeEntregue: q("qtd")?.value || "", obs: q("obs")?.value || "" };
+  });
+}
+function detPedido() {
+  const { pedido: p, registro: reg } = CRM.pdet, a = reg.atendimento, farm = p.tipo === "farmacia";
+  const meu = ["chamado", "em_andamento"].includes(p.status);
+  const alerg = (a.questionario?.alergias || []).filter((x) => x !== "nenhuma");
+  const ops = farm ? [["dispensado", "Entregue"], ["indisponivel", "Indisponível"]] : [["administrado", "Administrado"], ["nao_administrado", "Não administrado"]];
+  const m = CRM.pmarcas || {};
+  const itens = (p.itens || []).map((it, i) => {
+    const mk = m[i] || {};
+    const feito = it.situacao && it.situacao !== "pendente";
+    return `<div class="cartao" style="padding:12px" data-i="${i}">
+      <div class="linha"><span class="p-ico">${ic("pill")}</span><div style="flex:1"><b>${esc(it.medicamento)}</b>
+        <div class="peq suave">${esc(it.via)} · ${esc(it.posologia || "—")}${it.quantidade ? " · " + esc(it.quantidade) : ""}</div></div>
+        ${feito ? `<span class="chip ${["administrado", "dispensado"].includes(it.situacao) ? "auto" : "recusado"}" style="text-decoration:none">${esc(SITUACAO_TXT[it.situacao])} · ${fmtHora(it.horario)}</span>` : ""}</div>
+      ${feito ? `<div class="peq suave" style="margin-top:6px">${it.lote ? "Lote " + esc(it.lote) + " · " : ""}${it.quantidadeEntregue ? "Entregue: " + esc(it.quantidadeEntregue) + " · " : ""}${esc(it.responsavel || "")}${it.obs ? " · " + esc(it.obs) : ""}</div>`
+        : meu ? `<div class="linha" style="margin-top:8px">${ops.map(([v, n]) => `<label class="chip" style="cursor:pointer;padding:6px 12px"><input type="radio" name="sit${i}" value="${v}" ${mk.situacao === v ? "checked" : ""}> ${n}</label>`).join("")}</div>
+          <div class="grade ${farm ? "g4" : "g3"}" style="margin-top:8px">
+            <input type="text" data-k="lote" placeholder="Lote (fictício)" value="${esc(mk.lote || "")}">
+            ${farm ? `<input type="text" data-k="validade" placeholder="Validade" value="${esc(mk.validade || "")}"><input type="text" data-k="qtd" placeholder="Qtd. entregue" value="${esc(mk.quantidadeEntregue || it.quantidade || "")}">` : ""}
+            <input type="text" data-k="obs" placeholder="${farm ? "Observação / motivo" : "Reação, local, motivo"}" value="${esc(mk.obs || "")}"></div>` : ""}
+    </div>`;
+  }).join("");
+  return `<div class="cartao">${cabDet(a, reg.paciente)}
+    <div class="linha" style="margin-top:8px">${corChip(a.cor)} <span class="status">${esc(STATUS_PEDIDO[p.status])}</span> <span class="chip">${ic("monitor")} ${esc(p.local)}</span>
+      ${p.prescritorNome ? `<span class="chip">${ic("stethoscope")} ${esc(p.prescritorNome)}</span>` : ""}</div>
+    ${alerg.length ? `<div class="aviso erro" style="margin-top:10px">${ic("alert")} <b>Alergias declaradas:</b> ${esc(alerg.map((x) => tPT("alg_" + x)).join(", "))}. Confira antes de ${farm ? "entregar" : "administrar"}.</div>` : ""}
+    <div class="linha" style="margin-top:12px">
+      ${p.status === "aguardando" ? `<button class="btn pri" onclick="pedChamar('${p.id}')">${ic("megaphone")} Chamar no painel</button>` : ""}
+      ${p.status === "chamado" ? `<button class="btn" onclick="pedAcao('pedido_rechamar','${p.id}','Chamado novamente no painel.')">${ic("megaphone")} Chamar novamente (${p.chamadas}×)</button>
+        <button class="btn pri" onclick="pedAcao('pedido_iniciar','${p.id}','Atendimento iniciado.')">${ic("play")} Iniciar ${farm ? "dispensação" : "administração"}</button>` : ""}
+      ${p.status === "em_andamento" ? `<span class="chip auto">${ic("play")} Em atendimento</span>` : ""}
+      <span class="esp"></span>
+      ${["chamado", "aguardando"].includes(p.status) ? `<button class="btn perigo" ${p.chamadas >= 3 ? "" : "disabled"} onclick="pedAcao('pedido_nao_compareceu','${p.id}','Registrado: não compareceu.',true)">Não compareceu</button>` : ""}</div>
+    <div class="secao">${farm ? "Medicamentos para entregar" : "Medicamentos para administrar"}</div>
+    <div id="ped-itens" class="lista">${itens}</div>
+    ${meu ? `<label class="campo" style="margin-top:10px">Observação geral<textarea id="ped-obs" placeholder="${farm ? "Orientações dadas ao paciente" : "Sinais vitais pós-medicação, orientações"}"></textarea></label>
+      <button class="btn ok grande" onclick="pedConcluir('${p.id}')">${ic("check")} ${farm ? "Concluir dispensação" : "Concluir medicação"}</button>` : ""}
+    ${p.observacao ? `<div class="aviso info" style="margin-top:10px">${esc(p.observacao)}</div>` : ""}
+    <details style="margin-top:14px"><summary class="secao" style="cursor:pointer">Triagem e consulta</summary>${htmlRegistro(reg)}</details></div>`;
+}
+async function pedChamar(id) {
+  try {
+    const r = await api("pedido_chamar", id ? { id } : { tipo: tipoAba() });
+    CRM.sel = r.pedido.id; CRM.pdet = r; CRM.det = r; CRM.pmarcas = {};
+    avisarMudanca("chamada"); crmRenderDet(); pedCarregar();
+    avisar(`Chamando senha ${r.pedido.senha} — ${r.pedido.local}`);
+  } catch (e) { erroUI(e); }
+}
+async function pedAcao(acao, id, msg, limpar) {
+  if (acao === "pedido_nao_compareceu" && !confirm("Registrar que o paciente não compareceu após 3 chamadas?")) return;
+  lerMarcas();
+  try {
+    await api(acao, { id }); avisar(msg); avisarMudanca("chamada");
+    if (limpar) { CRM.sel = null; CRM.det = null; crmRenderDet(); } else { CRM.pdet = await api("pedido_detalhe", { id }); CRM.det = CRM.pdet; crmRenderDet(); }
+    pedCarregar();
+  } catch (e) { erroUI(e); }
+}
+async function pedConcluir(id) {
+  lerMarcas();
+  try {
+    await api("pedido_concluir", { id, itens: Object.values(CRM.pmarcas), observacao: $("#ped-obs")?.value || "" });
+    avisar(tipoAba() === "farmacia" ? "Dispensação registrada no prontuário." : "Medicação registrada. Se houver receita para casa, o paciente já está na fila da farmácia.");
+    avisarMudanca("fila"); CRM.sel = null; CRM.det = null; CRM.pmarcas = {}; crmRenderDet(); pedCarregar();
   } catch (e) { erroUI(e); }
 }
 
@@ -2135,14 +2311,14 @@ function painelRender(flash) {
       <div class="relogio" id="relogio">${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}</div>
       <button class="btn" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.3)" onclick="PAI.som=!PAI.som;painelRender();if(PAI.som)falar('Som ativado','pt-BR')">${PAI.som ? '<i class="ic ic-volume"></i> Som ligado' : '<i class="ic ic-volume-x"></i> Ativar o som'}</button></div>
     <div class="atual ${flash ? "flash" : ""}">${at ? `<div class="rot">Senha</div><div class="s">${esc(at.senha)}</div>
-      ${at.nome ? `<div class="n">${esc(at.nome)}</div>` : ""}<div class="c"><i class="ic ic-stethoscope"></i> Consultório ${esc(at.consultorio)}</div>` : `<div class="rot">Aguardando chamadas</div>`}</div>
-    <div class="anteriores">${[0, 1, 2, 3, 4].map((i) => { const x = ant[i]; return x ? `<div><b>${esc(x.senha)}</b><span>Consultório ${esc(x.consultorio)}${x.nome ? "<br>" + esc(x.nome) : ""}</span></div>` : `<div style="opacity:.3"><b>—</b><span>&nbsp;</span></div>`; }).join("")}</div>`;
+      ${at.nome ? `<div class="n">${esc(at.nome)}</div>` : ""}<div class="c"><i class="ic ic-${at.tipo === "consulta" ? "stethoscope" : "pill"}"></i> ${esc(at.local)}</div>` : `<div class="rot">Aguardando chamadas</div>`}</div>
+    <div class="anteriores">${[0, 1, 2, 3, 4].map((i) => { const x = ant[i]; return x ? `<div><b>${esc(x.senha)}</b><span>${esc(x.local)}${x.nome ? "<br>" + esc(x.nome) : ""}</span></div>` : `<div style="opacity:.3"><b>—</b><span>&nbsp;</span></div>`; }).join("")}</div>`;
 }
 function anunciar(x) {
   if (!PAI.som || !x) return;
   const dig = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove"];
   const letra = x.senha[0], nums = x.senha.slice(1).split("").map((c) => dig[+c] ?? c).join(" ");
-  falar(`Senha ${letra}, ${nums}${x.nome ? ", " + x.nome : ""}. Consultório ${x.consultorio}.`, "pt-BR");
+  falar(`Senha ${letra}, ${nums}${x.nome ? ", " + x.nome : ""}. ${x.local}.`, "pt-BR");
 }
 
 // =====================================================================
@@ -2272,7 +2448,8 @@ function telaHome() {
         <li>No CRM, mostre a fila: Pedro (laranja, 35 anos) no topo; Antônia (80+, verde) à frente de quem é geral; Bruno (doador) atrás dos prioritários.</li>
         <li><b>Totem</b>: entre com Gabriel (CPF 999.000.012-30, nasc. 01/12/1996), que fica fora da demonstração de propósito. Responda e meça. A senha aparece no CRM na hora.</li>
         <li><b>CRM enfermagem</b>: confirme ou reclassifique (justificativa obrigatória).</li>
-        <li><b>CRM médico</b>: “Chamar próximo” → painel fala a senha → SOAP + CID → Finalizar.</li>
+        <li><b>CRM médico</b>: “Chamar próximo” → painel fala a senha → SOAP + CID + prescrição (na unidade ou farmácia) → Finalizar.</li>
+        <li><b>CRM enfermagem → Sala de medicação</b>: chama, administra e conclui. Depois, <b>CRM farmácia</b> (login farmacia) entrega o que é para casa.</li>
         <li><b>MeuProntuário</b>: entre com o mesmo paciente (senha teste123) e veja a consulta na linha do tempo.</li>
         <li><b>Gestor</b>: dashboard, mapa de calor e auditoria.</li></ol></div></div>
   </div>` + rodape();

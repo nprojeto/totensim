@@ -73,6 +73,8 @@ const CONFIG_PADRAO = {
   inatividadeSeg: 60,
   afericaoSeg: { min: 2, max: 4 },   // duração simulada de cada medição (s)
   versaoTermo: "2026.12-SIM",
+  localMedicacao: "Sala de medicação",
+  localFarmacia: "Farmácia — guichê 1",
 };
 type Config = typeof CONFIG_PADRAO;
 
@@ -117,6 +119,26 @@ const CATALOGOS = {
     ["Z76.0", "Emissão de prescrição de repetição"], ["S82.9", "Fratura da perna, parte não especificada"],
     ["L30.9", "Dermatite não especificada"], ["R42", "Tontura e instabilidade"], ["F84.0", "Autismo infantil"],
     ["Z00.0", "Exame médico geral"],
+  ],
+  vias: ["VO", "IV", "IM", "SC", "Inalatória", "Tópica", "SL"],
+  // Lista curta de exemplo (simulada). destino: onde o paciente recebe o medicamento.
+  medicamentosPrescricao: [
+    { nome: "Dipirona 1 g/2 mL — ampola", via: "IV", posologia: "1 ampola agora, diluída", destino: "unidade" },
+    { nome: "Cetoprofeno 100 mg — ampola", via: "IM", posologia: "1 ampola agora", destino: "unidade" },
+    { nome: "Ondansetrona 4 mg — ampola", via: "IV", posologia: "1 ampola agora", destino: "unidade" },
+    { nome: "Soro fisiológico 0,9% 500 mL", via: "IV", posologia: "Correr em 1 hora", destino: "unidade" },
+    { nome: "Salbutamol — nebulização", via: "Inalatória", posologia: "10 gotas em 3 mL de SF, agora", destino: "unidade" },
+    { nome: "Dexametasona 4 mg — ampola", via: "IM", posologia: "1 ampola agora", destino: "unidade" },
+    { nome: "Insulina regular", via: "SC", posologia: "Conforme glicemia capilar", destino: "unidade" },
+    { nome: "Paracetamol 750 mg — comprimido", via: "VO", posologia: "1 cp de 6/6 h se dor ou febre", destino: "farmacia", quantidade: "20 comprimidos" },
+    { nome: "Dipirona 500 mg — comprimido", via: "VO", posologia: "1 cp de 6/6 h se dor ou febre", destino: "farmacia", quantidade: "20 comprimidos" },
+    { nome: "Amoxicilina 500 mg — cápsula", via: "VO", posologia: "1 cáps de 8/8 h por 7 dias", destino: "farmacia", quantidade: "21 cápsulas" },
+    { nome: "Ibuprofeno 600 mg — comprimido", via: "VO", posologia: "1 cp de 8/8 h por 3 dias", destino: "farmacia", quantidade: "9 comprimidos" },
+    { nome: "Losartana 50 mg — comprimido", via: "VO", posologia: "1 cp ao dia", destino: "farmacia", quantidade: "30 comprimidos" },
+    { nome: "Metformina 850 mg — comprimido", via: "VO", posologia: "1 cp 2x ao dia", destino: "farmacia", quantidade: "60 comprimidos" },
+    { nome: "Omeprazol 20 mg — cápsula", via: "VO", posologia: "1 cáps em jejum", destino: "farmacia", quantidade: "30 cápsulas" },
+    { nome: "Prednisolona 20 mg — comprimido", via: "VO", posologia: "1 cp ao dia por 5 dias", destino: "farmacia", quantidade: "5 comprimidos" },
+    { nome: "Sais de reidratação oral", via: "VO", posologia: "Após cada evacuação", destino: "farmacia", quantidade: "4 envelopes" },
   ],
   parametros: [
     { codigo: "pa", loinc: "85354-9", unidade: "mmHg", faixa: "< 140/90 mmHg" },
@@ -681,7 +703,10 @@ async function montarRegistro(id: string, cfg: Config) {
   const obs = await sql`select id, parametro, codigo, valor, valor2, "valorTexto", unidade, status, origem, dados, "registradoPor", "registradoEm"
                         from observacoes where "atendimentoId" = ${id} order by "registradoEm"`;
   const totem = a.totemId ? (await sql`select id, nome from totens where id = ${a.totemId}`)[0] : null;
+  const pedidos = await sql`select id, tipo, status, itens, senha, local, chamadas, "criadoEm", "chamadoEm", "concluidoEm", "responsavelNome", observacao
+                            from pedidos where "atendimentoId" = ${id} order by tipo`;
   return {
+    pedidos,
     atendimento: { ...a, cor: corEfetiva(a), horaChegada: horaEm(cfg.fuso, a.chegadaEm) },
     paciente: pacientePublico(p, a.dia),
     observacoes: obs,
@@ -911,10 +936,16 @@ async function totemAjuda(ctx: Ctx) {
 
 async function painelEstado(ctx: Ctx) {
   const dia = hojeEm(ctx.cfg.fuso);
-  const r = await sql`select a.id, a.senha, a.consultorio, a.chamadas, a."ultimaChamadaEm", a.status, p."nomeCivil", p."nomeSocial"
-                      from atendimentos a join pacientes p on p.id = a."pacienteId"
-                      where a.dia = ${dia} and a."ultimaChamadaEm" is not null
-                      order by a."ultimaChamadaEm" desc limit 6`;
+  const r = await sql`select * from (
+                        select a.id, a.senha, 'Consultório ' || coalesce(a.consultorio, '1') as local, 'consulta' as tipo, a.chamadas, a."ultimaChamadaEm",
+                               p."nomeCivil", p."nomeSocial"
+                        from atendimentos a join pacientes p on p.id = a."pacienteId"
+                        where a.dia = ${dia} and a."ultimaChamadaEm" is not null
+                        union all
+                        select d.id, d.senha, coalesce(d.local, ''), d.tipo, d.chamadas, d."ultimaChamadaEm", p."nomeCivil", p."nomeSocial"
+                        from pedidos d join pacientes p on p.id = d."pacienteId"
+                        where d.dia = ${dia} and d."ultimaChamadaEm" is not null
+                      ) x order by x."ultimaChamadaEm" desc limit 6`;
   const curto = (x: any) => {
     const n = String(x.nomeSocial || x.nomeCivil).trim().split(/\s+/);
     return n[0] + (n.length > 1 ? " " + n[n.length - 1][0] + "." : "");
@@ -923,7 +954,7 @@ async function painelEstado(ctx: Ctx) {
     exibicao: ctx.cfg.painelExibicao,
     unidade: ctx.cfg.unidade,
     chamadas: r.map((x: any) => ({
-      id: x.id, senha: x.senha, consultorio: x.consultorio, chamadas: x.chamadas, chamadaEm: x.ultimaChamadaEm,
+      id: x.id, senha: x.senha, local: x.local, tipo: x.tipo, chamadas: x.chamadas, chamadaEm: x.ultimaChamadaEm,
       nome: ctx.cfg.painelExibicao === "primeiroNome" ? curto(x) : null,
       chave: x.id + ":" + x.chamadas,
     })),
@@ -991,9 +1022,16 @@ async function portalResumo(ctx: Ctx) {
                          from consentimentos where "pacienteId" = ${p.id} order by "registradoEm" desc limit 60`;
   const acessos = await sql`select "criadoEm", "usuarioNome", perfil, acao, unidade, "atendimentoId"
                             from auditoria where "pacienteId" = ${p.id}
-                              and acao in ('prontuario_visualizado','consulta_finalizada','risco_confirmado','risco_reclassificado','paciente_chamado','portal_visualizado')
+                              and acao in ('prontuario_visualizado','consulta_finalizada','risco_confirmado','risco_reclassificado','paciente_chamado','portal_visualizado',
+                                           'medicacao_administrada','dispensacao_concluida','medicacao_chamado','farmacia_chamado')
                             order by "criadoEm" desc limit 60`;
+  const proximos = await sql`select id, tipo, status, local, senha, chamadas, "criadoEm" from pedidos
+                             where "pacienteId" = ${p.id} and dia = ${dia} and status in ('aguardando_etapa','aguardando','chamado','em_andamento')
+                             order by tipo`;
+  const pedidosPorAt = await sql`select "atendimentoId", tipo, status from pedidos where "pacienteId" = ${p.id}`;
   return {
+    proximos,
+    pedidosPorAtendimento: pedidosPorAt,
     paciente: pacientePublico(p, dia),
     linhaDoTempo: atend.map(normAtendimento),
     pendentes,
@@ -1085,6 +1123,10 @@ async function filaListar(ctx: Ctx) {
   const encerrados = base.filter((r: any) => ["finalizado", "nao_compareceu", "cancelado"].includes(r.status))
     .map((r: any) => ({ ...r, cor: corEfetiva(r) })).reverse().slice(0, 40);
   const alertas = await sql`select id, tipo, "totemId", mensagem, "criadoEm" from alertas where "resolvidoEm" is null order by "criadoEm" desc limit 20`;
+  const peds = await sql`select "atendimentoId", tipo, status from pedidos where dia = ${dia}`;
+  const porAt: Record<string, any[]> = {};
+  for (const x of peds) (porAt[x.atendimentoId] ??= []).push({ tipo: x.tipo, status: x.status });
+  for (const lista of [espera, andamento, encerrados]) for (const r of lista as any[]) r.pedidos = porAt[r.id] ?? [];
   return {
     agora, dia, fila: espera, andamento, encerrados, alertas,
     config: { exigirTriagemEnfermagem: cfg.exigirTriagemEnfermagem, intercalar: cfg.intercalar, esperaMaxMin: cfg.esperaMaxMin },
@@ -1247,22 +1289,219 @@ async function medicoFinalizar(ctx: Ctx) {
   exigir(["chamado", "em_atendimento"].includes(a.status), "Atendimento não está em curso.");
   const c = d.consulta ?? {};
   exigir(String(c.avaliacao ?? "").trim() || (c.cid ?? []).length, "Preencha ao menos a Avaliação (A) ou um CID-10.");
+  const prescricao = normalizarPrescricao(c.prescricao);
+  // Segurança: cruza a prescrição com as alergias declaradas no totem
+  const conflitos = conflitosAlergia(a.questionario, prescricao);
+  if (conflitos.length && !d.confirmarAlergia) {
+    throw new ErroApi("ALERGIA: " + conflitos.map((x) => `${x.medicamento} × alergia a ${x.alergia}`).join("; ") +
+      ". Revise a prescrição ou confirme que deseja manter.", 409);
+  }
+  await finalizarAtendimento(ctx, a, { ...c, prescricao }, ctx.usuario!.id, ctx.usuario!.nome);
+  if (conflitos.length) await auditar(ctx, "alerta_alergia_mantido", { pacienteId: a.pacienteId, atendimentoId: a.id, detalhe: { conflitos } });
+  const r = (await sql`select "envioStatus" from atendimentos where id = ${a.id}`)[0];
+  const ped = await sql`select tipo, status, local from pedidos where "atendimentoId" = ${a.id} order by tipo`;
+  return { ok: true, envioStatus: r.envioStatus, pedidos: ped };
+}
+
+// Normaliza as linhas de prescrição vindas do médico
+function normalizarPrescricao(lista: any): any[] {
+  return (Array.isArray(lista) ? lista : []).filter((x: any) => String(x?.medicamento ?? "").trim()).map((x: any) => ({
+    medicamento: String(x.medicamento).trim().slice(0, 120),
+    via: CATALOGOS.vias.includes(x.via) ? x.via : "VO",
+    posologia: String(x.posologia ?? "").trim().slice(0, 160),
+    quantidade: String(x.quantidade ?? "").trim().slice(0, 60),
+    destino: x.destino === "farmacia" ? "farmacia" : "unidade",
+  }));
+}
+
+const ALERGIA_MEDICAMENTO: Record<string, string[]> = {
+  dipirona: ["dipirona", "metamizol"],
+  penicilina: ["amoxicilina", "penicilina", "ampicilina", "benzetacilina", "cefalexina"],
+  aines: ["ibuprofeno", "cetoprofeno", "diclofenaco", "nimesulida", "naproxeno", "aas", "ácido acetilsalicílico"],
+  iodo: ["contraste", "iodo", "povidona"],
+  latex: [],
+};
+const NOME_ALERGIA: Record<string, string> = { dipirona: "dipirona", penicilina: "penicilina", aines: "anti-inflamatórios", iodo: "iodo/contraste", latex: "látex" };
+function conflitosAlergia(questionario: any, prescricao: any[]) {
+  const alergias: string[] = questionario?.alergias ?? [];
+  const out: { medicamento: string; alergia: string }[] = [];
+  for (const al of alergias) for (const item of prescricao) {
+    const nome = item.medicamento.toLowerCase();
+    if ((ALERGIA_MEDICAMENTO[al] ?? []).some((k) => nome.includes(k))) out.push({ medicamento: item.medicamento, alergia: NOME_ALERGIA[al] ?? al });
+  }
+  return out;
+}
+
+// Encerra a consulta e gera os pedidos de medicação/farmácia (usado pelo médico e pela demonstração)
+async function finalizarAtendimento(ctx: Ctx, a: any, c: any, medicoId: string | null, medicoNome: string) {
   const cidValidos = new Map(CATALOGOS.cid10);
   const cid = (c.cid ?? []).filter((x: string) => cidValidos.has(x)).map((x: string) => ({ codigo: x, descricao: cidValidos.get(x) }));
+  const prescricao = normalizarPrescricao(c.prescricao);
   const consulta = {
     subjetivo: String(c.subjetivo ?? ""), objetivo: String(c.objetivo ?? ""), avaliacao: String(c.avaliacao ?? ""), plano: String(c.plano ?? ""),
-    cid, conduta: String(c.conduta ?? ""), prescricao: (c.prescricao ?? []).filter((x: any) => x?.medicamento),
-    encaminhamento: String(c.encaminhamento ?? ""), medico: ctx.usuario!.nome, consultorio: a.consultorio, simulada: true,
-    finalizadaEm: new Date().toISOString(),
+    cid, conduta: String(c.conduta ?? ""), prescricao, encaminhamento: String(c.encaminhamento ?? ""),
+    medico: medicoNome, consultorio: a.consultorio, simulada: true, finalizadaEm: new Date().toISOString(),
   };
   let envio = a.envioStatus;
   if (a.consentimento && envio !== "enviado") envio = statusEnvioInicial(true, ctx.cfg);
-  await sql`update atendimentos set status = 'finalizado', consulta = ${sql.json(consulta)}, "fimEm" = now(),
-            "inicioEm" = coalesce("inicioEm", now()), "envioStatus" = ${envio},
-            "enviadoEm" = case when ${envio} = 'enviado' then coalesce("enviadoEm", now()) else "enviadoEm" end, "atualizadoEm" = now()
-            where id = ${a.id}`;
-  await auditar(ctx, "consulta_finalizada", { pacienteId: a.pacienteId, atendimentoId: a.id, detalhe: { cid: cid.map((x: any) => x.codigo), envio } });
-  return { ok: true, envioStatus: envio };
+  const unidade = prescricao.filter((x) => x.destino === "unidade");
+  const farmacia = prescricao.filter((x) => x.destino === "farmacia");
+  const cor = a.corFinal ?? a.corSugerida;
+  await sql.begin(async (tx: any) => {
+    await tx`update atendimentos set status = 'finalizado', consulta = ${tx.json(consulta)}, "fimEm" = now(),
+             "inicioEm" = coalesce("inicioEm", now()), "medicoId" = coalesce("medicoId", ${medicoId}), "medicoNome" = coalesce("medicoNome", ${medicoNome}),
+             "envioStatus" = ${envio}, "enviadoEm" = case when ${envio} = 'enviado' then coalesce("enviadoEm", now()) else "enviadoEm" end, "atualizadoEm" = now()
+             where id = ${a.id}`;
+    const novo = (tipo: string, itens: any[], status: string, local: string) => tx`insert into pedidos
+        ("atendimentoId", "pacienteId", dia, tipo, status, itens, senha, "corRisco", "nivelPreferencia", "prescritorNome", local)
+        values (${a.id}, ${a.pacienteId}, ${a.dia}, ${tipo}, ${status},
+                ${tx.json(itens.map((x) => ({ ...x, situacao: "pendente" })))}, ${a.senha}, ${cor}, ${a.nivelPreferencia}, ${medicoNome}, ${local})`;
+    if (unidade.length) await novo("administracao", unidade, "aguardando", ctx.cfg.localMedicacao);
+    // Se houver medicação na unidade, a farmácia espera essa etapa terminar
+    if (farmacia.length) await novo("farmacia", farmacia, unidade.length ? "aguardando_etapa" : "aguardando", ctx.cfg.localFarmacia);
+  });
+  await auditar(ctx, "consulta_finalizada", { pacienteId: a.pacienteId, atendimentoId: a.id, detalhe: { cid: cid.map((x: any) => x.codigo), envio, medicacaoNaUnidade: unidade.length, farmacia: farmacia.length } });
+  if (unidade.length || farmacia.length) {
+    await auditar(ctx, "pedidos_gerados", { pacienteId: a.pacienteId, atendimentoId: a.id, detalhe: { administracao: unidade.map((x) => x.medicamento), farmacia: farmacia.map((x) => x.medicamento) } });
+  }
+}
+
+// =====================================================================
+// AÇÕES — SALA DE MEDICAÇÃO E FARMÁCIA (filas de pedidos)
+// =====================================================================
+const STATUS_PEDIDO_ESPERA = ["aguardando"];
+function tipoDoPerfil(perfil: string, pedido?: string): string {
+  if (perfil === "enfermagem") return "administracao";
+  if (perfil === "farmacia") return "farmacia";
+  return pedido ?? "administracao"; // admin pode tudo
+}
+function exigirTipo(ctx: Ctx, tipo: string) {
+  const p = ctx.usuario!.perfil;
+  exigir(p === "admin" || tipoDoPerfil(p) === tipo, tipo === "farmacia" ? "Somente a farmácia atende este pedido." : "Somente a enfermagem administra medicação na unidade.", 403);
+}
+async function pedidoPorId(id: any) {
+  exigir(/^[0-9a-f-]{36}$/i.test(String(id)), "Pedido inválido.");
+  const r = await sql`select * from pedidos where id = ${id}`;
+  exigir(r.length, "Pedido não encontrado.", 404);
+  return { ...r[0], dia: isoData(r[0].dia) } as any;
+}
+
+async function pedidosListar(ctx: Ctx) {
+  const cfg = ctx.cfg;
+  const tipo = ctx.usuario!.perfil === "gestor" || ctx.usuario!.perfil === "admin" ? (ctx.dados?.tipo === "farmacia" ? "farmacia" : "administracao") : tipoDoPerfil(ctx.usuario!.perfil);
+  const dia = hojeEm(cfg.fuso);
+  const rows = await sql`select d.*, d.dia::text as dia, p."nomeCivil", p."nomeSocial", a.idade, a.selos, a.questionario->'alergias' as alergias,
+                                a."chegadaEm" as "chegadaUnidade"
+                         from pedidos d join pacientes p on p.id = d."pacienteId" join atendimentos a on a.id = d."atendimentoId"
+                         where d.dia = ${dia} and d.tipo = ${tipo} order by d."criadoEm"`;
+  const base = rows.map((r: any) => ({
+    ...r, nome: r.nomeSocial || r.nomeCivil, chegadaEm: r.criadoEm, corSugerida: r.corRisco, corFinal: null,
+    horaPedido: horaEm(cfg.fuso, r.criadoEm), alergias: r.alergias ?? [],
+  }));
+  const espera = ordenarFila(base.filter((r: any) => STATUS_PEDIDO_ESPERA.includes(r.status)), cfg, new Date())
+    .map((r: any) => ({ ...r, motivoPosicao: r.motivoPosicao.replace("chegou", "pedido às") }));
+  const etapa = base.filter((r: any) => r.status === "aguardando_etapa");
+  const andamento = base.filter((r: any) => ["chamado", "em_andamento"].includes(r.status));
+  const encerrados = base.filter((r: any) => ["concluido", "nao_compareceu", "cancelado"].includes(r.status)).reverse().slice(0, 40);
+  return { tipo, local: tipo === "farmacia" ? cfg.localFarmacia : cfg.localMedicacao, fila: espera, aguardandoEtapa: etapa, andamento, encerrados };
+}
+
+async function pedidoDetalhe(ctx: Ctx) {
+  const ped = await pedidoPorId(ctx.dados?.id);
+  exigirTipo(ctx, ped.tipo);
+  const reg = await montarRegistro(ped.atendimentoId, ctx.cfg);
+  await auditar(ctx, "prontuario_visualizado", { pacienteId: ped.pacienteId, atendimentoId: ped.atendimentoId, detalhe: { pedido: ped.tipo } });
+  return { pedido: ped, registro: reg };
+}
+
+async function pedidoChamar(ctx: Ctx) {
+  const d = ctx.dados ?? {};
+  const cfg = ctx.cfg;
+  const u = ctx.usuario!;
+  let alvo: any;
+  if (d.id) {
+    alvo = await pedidoPorId(d.id);
+    exigirTipo(ctx, alvo.tipo);
+    exigir(alvo.status === "aguardando", "Este pedido não está aguardando.");
+  } else {
+    const tipo = tipoDoPerfil(u.perfil, d.tipo);
+    const dia = hojeEm(cfg.fuso);
+    const fila = await sql`select id, "criadoEm" as "chegadaEm", "corRisco" as "corSugerida", "nivelPreferencia", status from pedidos
+                           where dia = ${dia} and tipo = ${tipo} and status = 'aguardando'`;
+    const ord = ordenarFila(fila.map((x: any) => ({ ...x, corFinal: null })), cfg, new Date());
+    exigir(ord.length, tipo === "farmacia" ? "Nenhum paciente aguardando na farmácia." : "Nenhum paciente aguardando medicação.", 404);
+    alvo = await pedidoPorId(ord[0].id);
+  }
+  const r = await sql`update pedidos set status = 'chamado', chamadas = chamadas + 1, "chamadoEm" = coalesce("chamadoEm", now()),
+                      "ultimaChamadaEm" = now(), "responsavelId" = ${u.id}, "responsavelNome" = ${u.nome}, "atualizadoEm" = now()
+                      where id = ${alvo.id} and status = 'aguardando' returning id`;
+  exigir(r.length, "Outro profissional chamou este paciente ao mesmo tempo.", 409);
+  await auditar(ctx, alvo.tipo === "farmacia" ? "farmacia_chamado" : "medicacao_chamado", { pacienteId: alvo.pacienteId, atendimentoId: alvo.atendimentoId, detalhe: { senha: alvo.senha, local: alvo.local } });
+  return await pedidoDetalhe({ ...ctx, dados: { id: alvo.id } });
+}
+
+async function pedidoRechamar(ctx: Ctx) {
+  const ped = await pedidoPorId(ctx.dados?.id);
+  exigirTipo(ctx, ped.tipo);
+  exigir(ped.status === "chamado", "Só é possível rechamar quem está com status Chamado.");
+  const r = await sql`update pedidos set chamadas = chamadas + 1, "ultimaChamadaEm" = now(), "atualizadoEm" = now() where id = ${ped.id} returning chamadas`;
+  await auditar(ctx, "pedido_rechamado", { pacienteId: ped.pacienteId, atendimentoId: ped.atendimentoId, detalhe: { tipo: ped.tipo, chamadas: r[0].chamadas } });
+  return { chamadas: r[0].chamadas };
+}
+
+async function pedidoIniciar(ctx: Ctx) {
+  const ped = await pedidoPorId(ctx.dados?.id);
+  exigirTipo(ctx, ped.tipo);
+  exigir(ped.status === "chamado", "Chame o paciente antes de iniciar.");
+  await sql`update pedidos set status = 'em_andamento', "inicioEm" = now(), "responsavelId" = ${ctx.usuario!.id}, "responsavelNome" = ${ctx.usuario!.nome}, "atualizadoEm" = now() where id = ${ped.id}`;
+  await auditar(ctx, ped.tipo === "farmacia" ? "dispensacao_iniciada" : "medicacao_iniciada", { pacienteId: ped.pacienteId, atendimentoId: ped.atendimentoId });
+  return { ok: true };
+}
+
+async function pedidoConcluir(ctx: Ctx) {
+  const d = ctx.dados ?? {};
+  const ped = await pedidoPorId(d.id);
+  exigirTipo(ctx, ped.tipo);
+  exigir(["chamado", "em_andamento"].includes(ped.status), "O pedido precisa estar em atendimento.");
+  const marcas: any[] = Array.isArray(d.itens) ? d.itens : [];
+  const agora = new Date().toISOString();
+  const okSit = ped.tipo === "farmacia" ? ["dispensado", "indisponivel"] : ["administrado", "nao_administrado"];
+  const itens = (ped.itens ?? []).map((it: any, i: number) => {
+    const m = marcas.find((x) => Number(x.indice) === i) ?? {};
+    const situacao = okSit.includes(m.situacao) ? m.situacao : "";
+    exigir(situacao, `Marque a situação do item ${i + 1}: ${it.medicamento}.`);
+    if (situacao === "nao_administrado" || situacao === "indisponivel") exigir(String(m.obs ?? "").trim().length >= 5, `Informe o motivo para o item ${i + 1} (${it.medicamento}).`);
+    return { ...it, situacao, lote: String(m.lote ?? "").slice(0, 40), validade: String(m.validade ?? "").slice(0, 20), quantidadeEntregue: String(m.quantidadeEntregue ?? "").slice(0, 40),
+      obs: String(m.obs ?? "").slice(0, 300), horario: agora, responsavel: ctx.usuario!.nome };
+  });
+  await sql.begin(async (tx: any) => {
+    await tx`update pedidos set status = 'concluido', itens = ${tx.json(itens)}, observacao = ${String(d.observacao ?? "").slice(0, 400) || null},
+             "concluidoEm" = now(), "inicioEm" = coalesce("inicioEm", now()), "responsavelId" = ${ctx.usuario!.id}, "responsavelNome" = ${ctx.usuario!.nome}, "atualizadoEm" = now()
+             where id = ${ped.id}`;
+    if (ped.tipo === "administracao") {
+      await tx`update pedidos set status = 'aguardando', "criadoEm" = now(), "atualizadoEm" = now()
+               where "atendimentoId" = ${ped.atendimentoId} and tipo = 'farmacia' and status = 'aguardando_etapa'`;
+    }
+  });
+  await auditar(ctx, ped.tipo === "farmacia" ? "dispensacao_concluida" : "medicacao_administrada", {
+    pacienteId: ped.pacienteId, atendimentoId: ped.atendimentoId, detalhe: { itens: itens.map((x: any) => `${x.medicamento}: ${x.situacao}`) },
+  });
+  return { ok: true };
+}
+
+async function pedidoNaoCompareceu(ctx: Ctx) {
+  const ped = await pedidoPorId(ctx.dados?.id);
+  exigirTipo(ctx, ped.tipo);
+  exigir(ped.chamadas >= 3, `Só é possível marcar "não compareceu" depois de 3 chamadas (feitas: ${ped.chamadas}).`);
+  exigir(["chamado", "aguardando"].includes(ped.status), "Pedido não está aguardando.");
+  await sql.begin(async (tx: any) => {
+    await tx`update pedidos set status = 'nao_compareceu', "concluidoEm" = now(), "atualizadoEm" = now() where id = ${ped.id}`;
+    if (ped.tipo === "administracao") {
+      await tx`update pedidos set status = 'aguardando', "criadoEm" = now() where "atendimentoId" = ${ped.atendimentoId} and tipo = 'farmacia' and status = 'aguardando_etapa'`;
+    }
+  });
+  await auditar(ctx, "pedido_nao_compareceu", { pacienteId: ped.pacienteId, atendimentoId: ped.atendimentoId, detalhe: { tipo: ped.tipo } });
+  return { ok: true };
 }
 
 // =====================================================================
@@ -1291,6 +1530,14 @@ async function gestorDashboard(ctx: Ctx) {
     if (["finalizado", "nao_compareceu"].includes(r.status)) encerrados++;
   }
   const totens = await sql`select id, nome, "ultimoSinal", ("ultimoSinal" > now() - interval '3 minutes') as ativo from totens order by id`;
+  const pedRows = await sql`select tipo, status, "criadoEm", "chamadoEm" from pedidos where dia = ${dia}`;
+  const resumoPedidos = ["administracao", "farmacia"].map((tipo) => {
+    const l = pedRows.filter((x: any) => x.tipo === tipo);
+    const chamados = l.filter((x: any) => x.chamadoEm);
+    const media = chamados.length ? Math.round(chamados.reduce((s2: number, x: any) => s2 + (new Date(x.chamadoEm).getTime() - new Date(x.criadoEm).getTime()) / 60000, 0) / chamados.length) : null;
+    return { tipo, total: l.length, aguardando: l.filter((x: any) => ["aguardando", "aguardando_etapa"].includes(x.status)).length,
+      concluidos: l.filter((x: any) => x.status === "concluido").length, esperaMediaMin: media };
+  });
   // mapa de calor anonimizado: sintomas x últimos 7 dias
   const sete = await sql`select dia::text as dia, questionario->'sintomas' as sintomas from atendimentos
                          where dia > (${dia}::date - 7) and dia <= ${dia}::date`;
@@ -1314,6 +1561,7 @@ async function gestorDashboard(ctx: Ctx) {
     taxaNaoComparecimento: encerrados ? Math.round((naoComp / encerrados) * 100) : 0,
     naoCompareceram: naoComp,
     totens,
+    pedidos: resumoPedidos,
     totensAtivos: totens.filter((t: any) => t.ativo).length,
     calor: { dias, sintomas: CATALOGOS.sintomas, valores: calor, aviso: "Dados anonimizados e agregados (uso epidemiológico simulado)." },
   };
@@ -1498,6 +1746,24 @@ async function adminPopularDemo(ctx: Ctx) {
     await simularChegada(ctx, p, chegada, false);
     i++;
   }
+  // Dois pacientes já passaram pelo médico e seguem para medicação e farmácia
+  const medico = (await sql`select id, nome from usuarios where login = 'medico1'`)[0] ?? { id: null, nome: "Dra. Camila Torres" };
+  const prescritos: [string, any][] = [
+    ["99900000269", { avaliacao: "Síndrome gripal com febre (simulado).", cid: ["R50.9", "J06.9"], prescricao: [
+      { medicamento: "Dipirona 1 g/2 mL — ampola", via: "IV", posologia: "1 ampola agora, diluída", destino: "unidade" },
+      { medicamento: "Paracetamol 750 mg — comprimido", via: "VO", posologia: "1 cp de 6/6 h se dor ou febre", quantidade: "20 comprimidos", destino: "farmacia" }] }],
+    ["99900001745", { avaliacao: "Asma com broncoespasmo leve (simulado).", cid: ["J45.9"], prescricao: [
+      { medicamento: "Salbutamol — nebulização", via: "Inalatória", posologia: "10 gotas em 3 mL de SF, agora", destino: "unidade" },
+      { medicamento: "Prednisolona 20 mg — comprimido", via: "VO", posologia: "1 cp ao dia por 5 dias", quantidade: "5 comprimidos", destino: "farmacia" }] }],
+  ];
+  for (const [cpf, c] of prescritos) {
+    const at = (await sql`select a.* from atendimentos a join pacientes p on p.id = a."pacienteId" where p.cpf = ${cpf} and a.dia = ${dia} and a.status in ${sql(STATUS_ESPERA)} limit 1`)[0];
+    if (!at) continue;
+    await sql`update atendimentos set status = 'chamado', consultorio = '1', chamadas = 1, "chamadoEm" = now() - interval '20 minutes',
+              "ultimaChamadaEm" = now() - interval '20 minutes', "corFinal" = coalesce("corFinal", "corSugerida"), "corConfirmadaPor" = 'Enf. Sônia Paiva' where id = ${at.id}`;
+    const a2 = normAtendimento((await sql`select * from atendimentos where id = ${at.id}`)[0]);
+    await finalizarAtendimento(ctx, a2, c, medico.id, medico.nome);
+  }
   await auditar(ctx, "demo_populada", { detalhe: { dia, chegadas: i, historico: hist } });
   return { chegadas: i, historico: hist };
 }
@@ -1611,6 +1877,34 @@ async function bundleFhir(ids: string[], cfg: Config) {
       category: [{ text: "Preferência legal (Lei 10.048/2000)" }], code: { text: s.rotulo + (s.origem === "autodeclarado" ? " — autodeclarado" : "") },
       subject: { reference: refP }, encounter: { reference: refE },
     } });
+    for (const ped of reg.pedidos ?? []) {
+      (ped.itens ?? []).forEach((it: any, i: number) => {
+        const mrId = `mr-${ped.id}-${i}`;
+        entries.push({ fullUrl: `urn:uuid:${mrId}`, resource: {
+          resourceType: "MedicationRequest", id: mrId, meta: tag, status: ped.status === "concluido" ? "completed" : ["nao_compareceu", "cancelado"].includes(ped.status) ? "stopped" : "active",
+          intent: "order", category: [{ text: ped.tipo === "farmacia" ? "Uso domiciliar — retirar na farmácia" : "Administração na unidade" }],
+          medicationCodeableConcept: { text: it.medicamento }, subject: { reference: refP }, encounter: { reference: refE },
+          authoredOn: ped.criadoEm, requester: { display: a.medicoNome ?? "" },
+          dosageInstruction: [{ text: it.posologia, route: { text: it.via } }],
+          dispenseRequest: it.quantidade ? { quantity: { unit: it.quantidade } } : undefined,
+        } });
+        if (it.situacao && it.situacao !== "pendente") {
+          const feito = it.situacao === "administrado" || it.situacao === "dispensado";
+          entries.push({ fullUrl: `urn:uuid:ev-${mrId}`, resource: ped.tipo === "farmacia" ? {
+            resourceType: "MedicationDispense", id: `ev-${mrId}`, meta: tag, status: feito ? "completed" : "declined",
+            medicationCodeableConcept: { text: it.medicamento }, subject: { reference: refP }, authorizingPrescription: [{ reference: `MedicationRequest/${mrId}` }],
+            whenHandedOver: feito ? it.horario : undefined, quantity: it.quantidadeEntregue ? { unit: it.quantidadeEntregue } : undefined,
+            performer: [{ actor: { display: it.responsavel } }], note: it.obs ? [{ text: it.obs }] : undefined,
+          } : {
+            resourceType: "MedicationAdministration", id: `ev-${mrId}`, meta: tag, status: feito ? "completed" : "not-done",
+            medicationCodeableConcept: { text: it.medicamento }, subject: { reference: refP }, context: { reference: refE },
+            request: { reference: `MedicationRequest/${mrId}` }, effectiveDateTime: it.horario,
+            performer: [{ actor: { display: it.responsavel } }], dosage: { text: it.posologia, route: { text: it.via } },
+            note: it.obs ? [{ text: it.obs }] : undefined,
+          } });
+        }
+      });
+    }
     const aud = await sql`select id, "criadoEm", "usuarioNome", perfil, acao from auditoria where "atendimentoId" = ${a.id} order by "criadoEm"`;
     for (const e of aud) entries.push({ fullUrl: `urn:uuid:${e.id}`, resource: {
       resourceType: "AuditEvent", id: e.id, meta: tag, type: { code: e.acao, display: e.acao }, recorded: e.criadoEm,
@@ -1662,6 +1956,13 @@ const ACOES: Record<string, (c: Ctx) => Promise<any>> = {
   medico_chamar_novamente: medicoChamarNovamente,
   medico_iniciar: medicoIniciar,
   medico_finalizar: medicoFinalizar,
+  pedidos_listar: pedidosListar,
+  pedido_detalhe: pedidoDetalhe,
+  pedido_chamar: pedidoChamar,
+  pedido_rechamar: pedidoRechamar,
+  pedido_iniciar: pedidoIniciar,
+  pedido_concluir: pedidoConcluir,
+  pedido_nao_compareceu: pedidoNaoCompareceu,
   gestor_dashboard: gestorDashboard,
   gestor_auditoria: gestorAuditoria,
   // admin
@@ -1702,6 +2003,13 @@ const EQUIPE: Record<string, string[]> = {
   medico_chamar_novamente: ["medico"],
   medico_iniciar: ["medico"],
   medico_finalizar: ["medico"],
+  pedidos_listar: ["enfermagem", "farmacia", "gestor"],
+  pedido_detalhe: ["enfermagem", "farmacia"],
+  pedido_chamar: ["enfermagem", "farmacia"],
+  pedido_rechamar: ["enfermagem", "farmacia"],
+  pedido_iniciar: ["enfermagem", "farmacia"],
+  pedido_concluir: ["enfermagem", "farmacia"],
+  pedido_nao_compareceu: ["enfermagem", "farmacia"],
   gestor_dashboard: ["gestor"],
   gestor_auditoria: ["gestor"],
 };

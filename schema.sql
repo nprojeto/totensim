@@ -211,6 +211,45 @@ create table if not exists contadores_senha (
 );
 
 -- ---------------------------------------------------------------------
+-- Pedidos gerados pela prescrição médica (v6)
+--   tipo administracao → fila da sala de medicação (enfermagem administra)
+--   tipo farmacia      → fila da farmácia (retirada para uso em casa)
+-- ---------------------------------------------------------------------
+create table if not exists pedidos (
+  id                  uuid primary key default gen_random_uuid(),
+  "atendimentoId"     uuid not null references atendimentos(id) on delete cascade,
+  "pacienteId"        uuid not null references pacientes(id) on delete cascade,
+  dia                 date not null,
+  tipo                text not null check (tipo in ('administracao','farmacia')),
+  status              text not null default 'aguardando'
+                      check (status in ('aguardando_etapa','aguardando','chamado','em_andamento','concluido','nao_compareceu','cancelado')),
+  itens               jsonb not null default '[]'::jsonb,
+  senha               text not null,
+  "corRisco"          text,
+  "nivelPreferencia"  text not null default 'D',
+  "prescritorNome"    text,
+  local               text,
+  chamadas            int not null default 0,
+  "chamadoEm"         timestamptz,
+  "ultimaChamadaEm"   timestamptz,
+  "inicioEm"          timestamptz,
+  "concluidoEm"       timestamptz,
+  "responsavelId"     uuid references usuarios(id),
+  "responsavelNome"   text,
+  observacao          text,
+  "criadoEm"          timestamptz not null default now(),
+  "atualizadoEm"      timestamptz not null default now()
+);
+create index if not exists pedidos_dia_tipo_idx    on pedidos (dia, tipo, status);
+create index if not exists pedidos_atendimento_idx on pedidos ("atendimentoId");
+create index if not exists pedidos_paciente_idx    on pedidos ("pacienteId", "criadoEm" desc);
+
+-- Perfil da farmácia (v6): recria a regra de perfis aceitos
+alter table usuarios drop constraint if exists usuarios_perfil_check;
+alter table usuarios add constraint usuarios_perfil_check
+  check (perfil in ('recepcao','enfermagem','medico','gestor','admin','farmacia'));
+
+-- ---------------------------------------------------------------------
 -- RLS ligado, sem políticas: nada exposto pela chave pública
 -- ---------------------------------------------------------------------
 alter table pacientes        enable row level security;
@@ -224,6 +263,7 @@ alter table consentimentos   enable row level security;
 alter table auditoria        enable row level security;
 alter table alertas          enable row level security;
 alter table contadores_senha enable row level security;
+alter table pedidos          enable row level security;
 
 -- =====================================================================
 -- SEED — dados fictícios
@@ -245,6 +285,11 @@ insert into usuarios (login, nome, perfil, "senhaHash", consultorio) values
   ('medico2',    'Dr. André Lins',                'medico',     'd3ad9315b7be5dd53b31a273b3b3aba5defe700808305aa16a3062b76658a791', '2'),
   ('gestor',     'Vera Matos (Gestora)',          'gestor',     'd3ad9315b7be5dd53b31a273b3b3aba5defe700808305aa16a3062b76658a791', null),
   ('admin',      'Administrador do Simulador',    'admin',      'd3ad9315b7be5dd53b31a273b3b3aba5defe700808305aa16a3062b76658a791', null)
+on conflict (login) do nothing;
+
+-- v6: farmacêutico de teste (senha demo123)
+insert into usuarios (login, nome, perfil, "senhaHash", consultorio) values
+  ('farmacia',   'Farm. Júlio Prado',             'farmacia',   'd3ad9315b7be5dd53b31a273b3b3aba5defe700808305aa16a3062b76658a791', null)
 on conflict (login) do nothing;
 
 insert into pacientes (cpf, "dataNascimento", "nomeCivil", "nomeSocial", sexo, cns, municipio, telefone, confiabilidade, "senhaHash", "perfilDemo") values
